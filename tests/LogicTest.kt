@@ -141,6 +141,61 @@ fun main() {
     check("csv escape", Fmt.csvEscape("a,\"b\"") == "\"a,\"\"b\"\"\"")
     check("csv bez escape", Fmt.csvEscape("abc") == "abc")
 
+
+    // rekomendacja Premium
+    val day = 86400000L
+    // słabszy tryb: choice ostatnio wyraźnie gorszy od własnej średniej
+    val weakHist = mutableListOf<SessionResult>()
+    for (i in 0 until 4) weakHist += sess("reaction", now - (4 - i) * day, 250.0, 95.0)
+    for (i in 0 until 4) weakHist += sess("aim", now - (4 - i) * day, 500.0, 90.0)
+    weakHist += sess("choice", now - 6 * day, 400.0, 90.0)
+    weakHist += sess("choice", now - 5 * day, 410.0, 90.0)
+    weakHist += sess("choice", now - 2 * day, 560.0, 80.0)
+    weakHist += sess("choice", now - 1 * day, 580.0, 80.0)
+    val recWeak = Recommender.recommend(weakHist, now)
+    check("rekomendacja: słabszy tryb wygrywa", recWeak.modeId == "choice")
+    check("rekomendacja: dość danych", recWeak.enoughData)
+    check("rekomendacja: uzasadnienie ze słabszym wynikiem",
+        recWeak.reason.contains("słabsze") && recWeak.reason.contains("Choice Reaction"))
+    // dawno nie ćwiczony: wszystkie równe, stroop sprzed 20 dni, reszta wczoraj,
+    // pozostałe tryby ćwiczone dziś (bez punktów za rzadkość/dawność)
+    val staleHist = mutableListOf<SessionResult>()
+    for (m in Modes.ALL) {
+        val ts = if (m.id == "stroop") now - 20 * day else now - day
+        val score = if (m.id == "tracking") 80.0 else 300.0
+        repeat(3) { staleHist += sess(m.id, ts - it * 3600000L, score, 90.0) }
+    }
+    val recStale = Recommender.recommend(staleHist, now)
+    check("rekomendacja: dawno nie ćwiczony wygrywa", recStale.modeId == "stroop")
+    check("rekomendacja: uzasadnienie z dniami", recStale.reason.contains("20 dni"))
+    // brak danych: pusty start -> pierwszy tryb, uczciwa adnotacja
+    val recEmpty = Recommender.recommend(emptyList(), now)
+    check("rekomendacja: brak danych = za mało danych", !recEmpty.enoughData)
+    check("rekomendacja: brak danych poleca niećwiczony",
+        recEmpty.modeId == Modes.ALL[0].id && recEmpty.reason.contains("Za mało danych"))
+    // mało danych: poleca najmniej ćwiczony
+    val recFew = Recommender.recommend(listOf(
+        sess("reaction", now - day, 250.0, 95.0),
+        sess("reaction", now, 240.0, 95.0),
+        sess("aim", now, 500.0, 90.0)), now)
+    check("rekomendacja: mało danych = najmniej ćwiczony",
+        !recFew.enoughData && recFew.modeId == "flick")
+    // remis: identyczne historie dwóch trybów, reszta ćwiczona tak samo dziś
+    // -> deterministycznie pierwszy w kolejności trybów spośród remisujących
+    val tieHist = mutableListOf<SessionResult>()
+    for (m in Modes.ALL) {
+        val score = if (m.id == "tracking") 80.0 else 300.0
+        repeat(3) { tieHist += sess(m.id, now - it * 3600000L, score, 90.0) }
+    }
+    val recTie1 = Recommender.recommend(tieHist, now)
+    val recTie2 = Recommender.recommend(tieHist.shuffled(), now)
+    check("rekomendacja: remis deterministyczny",
+        recTie1.modeId == recTie2.modeId && recTie1.modeId == Modes.ALL[0].id)
+    // sesje Pro liczą się do trybu bazowego
+    val proHist = weakHist.map { if (it.mode == "choice") it.copy(mode = "choice_pro") else it }
+    check("rekomendacja: Pro liczy się do bazy",
+        Recommender.recommend(proHist, now).modeId == "choice")
+
     println("\nWYNIK: $ok OK / $fail FAIL")
     if (fail > 0) kotlin.system.exitProcess(1)
 }

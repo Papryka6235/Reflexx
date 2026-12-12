@@ -29,9 +29,9 @@ Wymagania: Android 8.0 (API 26) lub nowszy.
 > Grafiki poniżej to podglądy wygenerowane programowo, zgodne z wyglądem aplikacji
 > (nie są zrzutami z fizycznego telefonu).
 
-| Ekran główny | Aim Trainer | Podsumowanie | Postępy |
-|---|---|---|---|
-| ![Ekran główny](assets/preview-home.svg) | ![Aim Trainer](assets/preview-aim.svg) | ![Podsumowanie](assets/preview-results.svg) | ![Postępy](assets/preview-progress.svg) |
+| Start | Trening | Aim Trainer | Podsumowanie | Postępy |
+|---|---|---|---|---|
+| ![Start](assets/preview-home.svg) | ![Trening](assets/preview-training.svg) | ![Aim Trainer](assets/preview-aim.svg) | ![Podsumowanie](assets/preview-results.svg) | ![Postępy](assets/preview-progress.svg) |
 
 ## Tryby treningowe
 
@@ -59,10 +59,15 @@ wskaźnik — każdy ma własne statystyki i rekordy.
 - **Trening (customowy)**: twórz własne plany ćwiczeń — wybierasz tryby, poziomy
   trudności, liczbę prób i kolejność; zapisujesz wiele planów, edytujesz je
   i uruchamiasz z podsumowaniem całego treningu. Bez gotowych planów.
-- **👑 Premium**: 6 treningów Pro (Reaction/Aim/Flick/Tracking/Stroop/Peripheral Pro)
-  i dodatkowe statystyki (spójność, trend 7 vs 30 dni, rozkład celności,
+  Sekcja „Utwórz trening" jest na górze zakładki, treningi Premium pod nią.
+- **👑 Premium**: 6 treningów Pro (Reaction/Aim/Flick/Tracking/Stroop/Peripheral Pro),
+  dodatkowe statystyki (spójność, trend 7 vs 30 dni, rozkład celności,
   skuteczność wg trudności, najdłuższa seria, aktywność wg dni tygodnia)
-  odblokowywane na 12 godzin po obejrzeniu reklamy z nagrodą (Start.io).
+  oraz **🧠 inteligentna rekomendacja ćwiczenia** — na podstawie Twojej historii
+  aplikacja podpowiada, który tryb warto robić częściej niż inne (najsłabsze
+  wyniki względem własnej średniej, spadek formy, dawno nie ćwiczone tryby),
+  z krótkim uzasadnieniem i przyciskiem startu. Premium odblokowujesz na
+  12 godzin po obejrzeniu reklamy z nagrodą (Start.io).
   Wszystko, co było darmowe, zostaje darmowe.
 - **Postępy**: historia sesji, wykresy czasu reakcji i celności, zakres 7/30 dni,
   porównanie tygodni, rekordy osobiste per tryb.

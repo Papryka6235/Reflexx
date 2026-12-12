@@ -394,6 +394,125 @@ object PremiumStats {
     }
 }
 
+/** Rekomendacja Premium: które ćwiczenie warto robić częściej. */
+data class Recommendation(
+    val modeId: String,
+    val reason: String,
+    val enoughData: Boolean,
+    val points: Double
+)
+
+/**
+ * Inteligentna rekomendacja ćwiczenia (Premium) — wyłącznie z realnej
+ * historii użytkownika, liczona na bieżąco przy wejściu na ekran.
+ *
+ * Punktacja per tryb (sesje Pro liczą się do trybu bazowego):
+ *  - słabość: ostatnie wyniki (do 3 sesji) gorsze od własnej średniej
+ *    trybu — 1,5 pkt za każdy % pogorszenia,
+ *  - spadek formy: druga połowa historii gorsza od pierwszej
+ *    (stagnacja/spadek) — 1 pkt za % (maks. 25 pkt),
+ *  - dawno nie ćwiczony: 2 pkt za dzień od ostatniej sesji (maks. 28 pkt),
+ *  - rzadkość: do 12 pkt, im mniej sesji względem najczęstszego trybu,
+ *  - nigdy nie ćwiczony: +18 pkt (słaby/spadkowy tryb może go przebić).
+ * Remis rozstrzyga: mniej sesji, starsza ostatnia sesja, kolejność trybów.
+ * Za mało danych (<6 sesji lub <3 tryby): polecany jest tryb najmniej
+ * ćwiczony z uczciwą adnotacją, bez wymyślonych liczb.
+ */
+object Recommender {
+    private const val DAY_MS = 86400000L
+
+    private data class Row(
+        val mode: ModeInfo, val count: Int, val lastTs: Long,
+        val daysSince: Long, val pctWorse: Double, val trendWorse: Double,
+        val points: Double
+    )
+
+    private fun pctWorse(lowerBetter: Boolean, value: Double, reference: Double): Double {
+        if (value <= 0 || reference <= 0) return 0.0
+        return if (lowerBetter) (value - reference) * 100.0 / reference
+               else (reference - value) * 100.0 / reference
+    }
+
+    fun recommend(sessions: List<SessionResult>, nowMs: Long): Recommendation {
+        val byMode = sessions.filter { it.score > 0 }
+            .groupBy { it.mode.removeSuffix("_pro") }
+        val total = byMode.values.sumOf { it.size }
+        val triedModes = byMode.keys.count { id -> Modes.ALL.any { it.id == id } }
+        val maxCount = max(1, byMode.values.maxOfOrNull { it.size } ?: 0)
+
+        val rows = Modes.ALL.map { mode ->
+            val rowsAsc = (byMode[mode.id] ?: emptyList()).sortedBy { it.ts }
+            val scores = rowsAsc.map { it.score }
+            val count = scores.size
+            val lastTs = rowsAsc.lastOrNull()?.ts ?: 0L
+            val daysSince = if (lastTs <= 0) Long.MAX_VALUE / 2
+                else max(0L, (nowMs - lastTs) / DAY_MS)
+            val avg = Stats.mean(scores)
+            val recent = scores.takeLast(3)
+            val worse = if (count >= 2) pctWorse(mode.lowerBetter, Stats.mean(recent), avg) else 0.0
+            val trend = if (count >= 4) {
+                val half = count / 2
+                pctWorse(mode.lowerBetter,
+                    Stats.mean(scores.drop(half)), Stats.mean(scores.take(half)))
+            } else 0.0
+            var pts = 0.0
+            pts += max(0.0, worse) * 1.5
+            pts += min(25.0, max(0.0, trend))
+            pts += if (count == 0) 18.0 else min(14L, daysSince) * 2.0
+            pts += (maxCount - count).toDouble() / maxCount * 12.0
+            Row(mode, count, lastTs, daysSince, worse, trend, pts)
+        }
+
+        if (total < 6 || triedModes < 3) {
+            // Za mało danych: najmniej ćwiczony (nigdy = 0 sesji wygrywa),
+            // przy remisie starsza ostatnia sesja, potem kolejność trybów.
+            val pick = rows.sortedWith(
+                compareBy<Row> { it.count }
+                    .thenBy { it.lastTs }
+                    .thenBy { Modes.ALL.indexOf(it.mode) }
+            ).first()
+            val reason = if (pick.count == 0)
+                "Za mało danych na pełną analizę. Zrób testy bazowe w kilku " +
+                "trybach — zacznij od ${pick.mode.name}, którego jeszcze nie ćwiczyłeś."
+            else
+                "Za mało danych na pełną analizę. Zrób testy bazowe w kilku " +
+                "trybach — ${pick.mode.name} ćwiczyłeś dotąd najrzadziej " +
+                "(${pick.count} ${if (pick.count == 1) "sesja" else "sesje"})."
+            return Recommendation(pick.mode.id, reason, enoughData = false, points = pick.points)
+        }
+
+        val pick = rows.sortedWith(
+            compareByDescending<Row> { it.points }
+                .thenBy { it.count }
+                .thenBy { it.lastTs }
+                .thenBy { Modes.ALL.indexOf(it.mode) }
+        ).first()
+
+        val parts = mutableListOf<String>()
+        if (pick.count == 0) {
+            parts += "jeszcze go nie ćwiczyłeś, a inne tryby masz już opanowane"
+        } else {
+            if (pick.pctWorse >= 5)
+                parts += "ostatnie wyniki są o ${pick.pctWorse.roundToInt()}% słabsze " +
+                    "od Twojej średniej w tym trybie"
+            if (pick.trendWorse >= 5)
+                parts += "forma spada o ${pick.trendWorse.roundToInt()}% względem " +
+                    "wcześniejszych sesji"
+            if (pick.daysSince >= 3)
+                parts += "nie ćwiczyłeś go od ${pick.daysSince} " +
+                    if (pick.daysSince == 1L) "dnia" else "dni"
+            if (pick.count * 2 <= maxCount)
+                parts += "ćwiczyłeś go tylko ${pick.count} " +
+                    if (pick.count == 1) "raz" else "razy"
+            if (parts.isEmpty())
+                parts += "to obecnie Twój najsłabszy punkt względem własnej średniej"
+        }
+        val reason = "Polecamy częściej: ${pick.mode.name} — " +
+            parts.joinToString(" i ") + "."
+        return Recommendation(pick.mode.id, reason, enoughData = true, points = pick.points)
+    }
+}
+
 object Fmt {
     fun ms(v: Double): String = if (v <= 0) "—" else "${v.roundToInt()} ms"
     fun pct(v: Double): String = "${v.roundToInt()}%"

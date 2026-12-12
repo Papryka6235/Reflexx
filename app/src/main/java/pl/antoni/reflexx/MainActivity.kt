@@ -121,7 +121,7 @@ class MainActivity : Activity() {
         root.addView(navBar, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM).apply {
-            leftMargin = dp(14); rightMargin = dp(14); bottomMargin = dp(20)
+            leftMargin = dp(14); rightMargin = dp(14); bottomMargin = dp(38)
         })
         setContentView(root)
         showTab(0)
@@ -228,7 +228,7 @@ class MainActivity : Activity() {
     private fun scrollPage(build: LinearLayout.() -> Unit): ScrollView {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(122)) // miejsce na pływający pasek
+            setPadding(dp(18), dp(18), dp(18), dp(166)) // miejsce na pływający pasek
         }
         col.build()
         return ScrollView(this).apply {
@@ -253,15 +253,27 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             background = rounded(0xF2181828.toInt(), 26, 0xFF3A3A5C.toInt())
             elevation = dp(14).toFloat()
-            setPadding(dp(6), dp(8), dp(6), dp(8))
+            setPadding(dp(6), dp(10), dp(6), dp(10))
         }
-        val items = listOf("🏠\nStart", "⚡\nTrening", "◎\nTesty", "📈\nPostępy", "👤\nProfil")
-        items.forEachIndexed { i, label ->
-            val b = Button(this).apply {
-                text = label; textSize = 11.5f; isAllCaps = false
-                setPadding(dp(2), dp(8), dp(2), dp(8))
-                setTextColor(MUTED); background = rounded(Color.TRANSPARENT, 14)
-                stateListAnimator = null
+        val items = listOf("🏠" to "Start", "⚡" to "Trening", "◎" to "Testy",
+            "📈" to "Postępy", "👤" to "Profil")
+        items.forEachIndexed { i, (icon, label) ->
+            val b = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(9), dp(2), dp(9))
+                background = rounded(Color.TRANSPARENT, 14)
+                isClickable = true; isFocusable = true
+                contentDescription = label
+                addView(tv(icon, 27f, MUTED).apply {
+                    gravity = Gravity.CENTER; includeFontPadding = false
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(tv(label, 12.5f, MUTED).apply {
+                    gravity = Gravity.CENTER; includeFontPadding = false
+                    setSingleLine(true)
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 setOnClickListener { if (!inGame) showTab(i) }
             }
             bar.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -272,10 +284,13 @@ class MainActivity : Activity() {
     private val navColors = listOf(CYAN, VIOLET, MAGENTA, LIME, AMBER)
     private fun refreshNav() {
         for (i in 0 until navBar.childCount) {
-            val b = navBar.getChildAt(i) as Button
+            val b = navBar.getChildAt(i) as LinearLayout
             val selected = i == currentTab
-            b.setTextColor(if (selected) Color.WHITE else MUTED)
-            if (selected) b.typeface = Typeface.DEFAULT_BOLD else b.typeface = Typeface.DEFAULT
+            val icon = b.getChildAt(0) as TextView
+            val label = b.getChildAt(1) as TextView
+            icon.setTextColor(if (selected) Color.WHITE else MUTED)
+            label.setTextColor(if (selected) Color.WHITE else MUTED)
+            label.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             b.background = if (selected)
                 gradientBg(navColors.getOrElse(i) { VIOLET }, INDIGO, 20)
             else rounded(Color.TRANSPARENT, 20)
@@ -463,15 +478,93 @@ class MainActivity : Activity() {
         return if (parsed.size == ChoiceStimuli.LIST.size) parsed else ChoiceStimuli.DEFAULT_RULES
     }
 
-    // ---------- zakładka Trening: premium + własne plany customowe ----------
+    // ---------- zakładka Trening: własne plany customowe, pod nimi Premium ----------
     private fun trainingScreen(): View = scrollPage {
         addView(tv("Trening", 28f, TEXT, bold = true))
         addView(tv("Twórz własne, customowe treningi z dowolnych ćwiczeń — " +
             "bez gotowych planów. Ty wybierasz tryby, poziomy i kolejność.", 14f, MUTED))
 
+        // --- Własne plany ---
+        addView(sectionTitle("⚡ Moje treningi (customowe)"))
+        val plans = store.customPlans()
+        if (plans.isEmpty()) {
+            val empty = card(20).apply {
+                background = gradientBg(0xFF1B1440.toInt(), 0xFF0E2A3A.toInt(), 18)
+            }
+            empty.addView(tv("Nie masz jeszcze własnego treningu", 17f, TEXT, bold = true)
+                .apply { gravity = Gravity.CENTER })
+            empty.addView(spacer(6))
+            empty.addView(tv("Złóż plan z ulubionych ćwiczeń: wybierz tryby, poziomy " +
+                "trudności, liczbę prób i kolejność. Możesz zapisać wiele planów.",
+                13.5f, MUTED).apply { gravity = Gravity.CENTER })
+            empty.addView(spacer(14))
+            empty.addView(primaryButton("＋  Utwórz trening", VIOLET, CYAN) { openPlanEditor(null) })
+            addView(empty)
+        } else {
+            plans.forEach { plan ->
+                val c = card().apply { layoutParams = lp(bottom = 12) }
+                c.addView(tv(plan.name, 18f, TEXT, bold = true))
+                c.addView(tv(plan.summary() + " • " +
+                    plan.exercises.joinToString(" → ") { Modes.byId(it.mode).name },
+                    12.5f, MUTED))
+                plan.exercises.forEachIndexed { i, ex ->
+                    val m = Modes.byId(ex.mode)
+                    c.addView(tv("${i + 1}. ${m.glyph}  ${ex.label()}", 13.5f, m.color))
+                }
+                c.addView(spacer(10))
+                c.addView(primaryButton("▶  Start treningu", GREEN, TEAL) { startCustomPlan(plan) })
+                c.addView(spacer(8))
+                val btnRow = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                btnRow.addView(ghostButton("✎  Edytuj") { openPlanEditor(plan) }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { rightMargin = dp(6) }
+                })
+                btnRow.addView(ghostButton("🗑  Usuń") { confirmDeletePlan(plan) }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { leftMargin = dp(6) }
+                })
+                c.addView(btnRow)
+                addView(c)
+            }
+            addView(primaryButton("＋  Utwórz kolejny trening", VIOLET, MAGENTA) {
+                openPlanEditor(null)
+            })
+        }
+
         // --- Premium ---
         addView(sectionTitle("👑 Treningi Premium"))
         val premiumActive = store.premiumActive()
+        // Rekomendacja Premium — liczona z bieżących danych przy wejściu na ekran.
+        // Jest w sekcji Premium, więc nie wypycha „Utwórz trening" pod Pro.
+        val recCard = card().apply {
+            layoutParams = lp(bottom = 12)
+            background = gradientBg(0xFF241040.toInt(), 0xFF0E2A3A.toInt(), 18)
+        }
+        recCard.addView(tv("🧠 Rekomendacja Premium", 16f, GOLD, bold = true))
+        recCard.addView(spacer(6))
+        if (premiumActive) {
+            val rec = Recommender.recommend(store.all(), System.currentTimeMillis())
+            val recMode = Modes.byId(rec.modeId)
+            recCard.addView(tv("${recMode.glyph}  ${recMode.name}", 19f, recMode.color, bold = true))
+            recCard.addView(spacer(4))
+            recCard.addView(tv(rec.reason, 13.5f, MUTED))
+            recCard.addView(spacer(12))
+            recCard.addView(primaryButton("▶  Ćwicz teraz: ${recMode.name}",
+                recMode.color, recMode.color2) { openConfig(rec.modeId) })
+        } else {
+            recCard.addView(tv("🔒 Inteligentna rekomendacja ćwiczenia", 16f, TEXT, bold = true))
+            recCard.addView(spacer(4))
+            recCard.addView(tv("Premium analizuje Twoją historię i podpowiada, które " +
+                "ćwiczenie warto robić częściej niż inne — na podstawie najsłabszych " +
+                "wyników, spadku formy i dawno nie ćwiczonych trybów.", 13.5f, MUTED))
+            recCard.addView(spacer(12))
+            recCard.addView(primaryButton("👑  Odblokuj Premium na 12 h (reklama)", AMBER, PINK) {
+                unlockPremium()
+            })
+        }
+        addView(recCard)
         val pCard = card().apply {
             background = gradientBg(0xFF2E2305.toInt(), 0xFF2A1030.toInt(), 18)
         }
@@ -524,55 +617,6 @@ class MainActivity : Activity() {
             row.addView(tv(if (premiumActive) "▶" else "👑", 20f, GOLD, bold = true))
             c.addView(row)
             addView(c)
-        }
-
-        // --- Własne plany ---
-        addView(sectionTitle("⚡ Moje treningi (customowe)"))
-        val plans = store.customPlans()
-        if (plans.isEmpty()) {
-            val empty = card(20).apply {
-                background = gradientBg(0xFF1B1440.toInt(), 0xFF0E2A3A.toInt(), 18)
-            }
-            empty.addView(tv("Nie masz jeszcze własnego treningu", 17f, TEXT, bold = true)
-                .apply { gravity = Gravity.CENTER })
-            empty.addView(spacer(6))
-            empty.addView(tv("Złóż plan z ulubionych ćwiczeń: wybierz tryby, poziomy " +
-                "trudności, liczbę prób i kolejność. Możesz zapisać wiele planów.",
-                13.5f, MUTED).apply { gravity = Gravity.CENTER })
-            empty.addView(spacer(14))
-            empty.addView(primaryButton("＋  Utwórz trening", VIOLET, CYAN) { openPlanEditor(null) })
-            addView(empty)
-        } else {
-            plans.forEach { plan ->
-                val c = card().apply { layoutParams = lp(bottom = 12) }
-                c.addView(tv(plan.name, 18f, TEXT, bold = true))
-                c.addView(tv(plan.summary() + " • " +
-                    plan.exercises.joinToString(" → ") { Modes.byId(it.mode).name },
-                    12.5f, MUTED))
-                plan.exercises.forEachIndexed { i, ex ->
-                    val m = Modes.byId(ex.mode)
-                    c.addView(tv("${i + 1}. ${m.glyph}  ${ex.label()}", 13.5f, m.color))
-                }
-                c.addView(spacer(10))
-                c.addView(primaryButton("▶  Start treningu", GREEN, TEAL) { startCustomPlan(plan) })
-                c.addView(spacer(8))
-                val btnRow = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                }
-                btnRow.addView(ghostButton("✎  Edytuj") { openPlanEditor(plan) }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                        .apply { rightMargin = dp(6) }
-                })
-                btnRow.addView(ghostButton("🗑  Usuń") { confirmDeletePlan(plan) }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                        .apply { leftMargin = dp(6) }
-                })
-                c.addView(btnRow)
-                addView(c)
-            }
-            addView(primaryButton("＋  Utwórz kolejny trening", VIOLET, MAGENTA) {
-                openPlanEditor(null)
-            })
         }
     }
 
