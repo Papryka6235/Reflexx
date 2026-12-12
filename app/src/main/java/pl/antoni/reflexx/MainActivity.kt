@@ -53,8 +53,20 @@ class MainActivity : Activity() {
     private var gameConfig: GameConfig? = null
     private var pauseOverlay: View? = null
     private var inGame = false
-    private var planSteps: List<PlanStep>? = null
+    private var planExercises: List<CustomExercise>? = null
+    private var planName = ""
     private var planIndex = 0
+    private val planResults = mutableListOf<SessionResult>()
+
+    // edytor własnego treningu
+    private var edPlanId = 0L
+    private var edName = ""
+    private var edExercises = mutableListOf<CustomExercise>()
+    private var edMode = "reaction"
+    private var edDifficulty = 1
+    private var edTrials = 10
+    private var edPrecision = false
+    private var edNameField: EditText? = null
 
     // konfiguracja trybu
     private var cfgMode = "reaction"
@@ -72,10 +84,19 @@ class MainActivity : Activity() {
         val CARD2 = 0xFF1E1E30.toInt()
         val TEXT = 0xFFF4F4FA.toInt()
         val MUTED = 0xFF9A9AB2.toInt()
-        val VIOLET = 0xFF8B5CF6.toInt()
-        val CYAN = 0xFF22D3EE.toInt()
-        val GREEN = 0xFF22E58A.toInt()
-        val RED = 0xFFF87171.toInt()
+        val VIOLET = Palette.VIOLET
+        val CYAN = Palette.CYAN
+        val GREEN = Palette.GREEN
+        val RED = Palette.RED
+        val GOLD = Palette.GOLD
+        val MAGENTA = Palette.MAGENTA
+        val AMBER = Palette.AMBER
+        val PINK = Palette.PINK
+        val TEAL = Palette.TEAL
+        val LIME = Palette.LIME
+        val BLUE = Palette.BLUE
+        val ORANGE = Palette.ORANGE
+        val INDIGO = Palette.INDIGO
         const val REQ_CSV = 42
     }
 
@@ -91,14 +112,17 @@ class MainActivity : Activity() {
         window.navigationBarColor = BG
         try { tone = ToneGenerator(AudioManager.STREAM_MUSIC, 85) } catch (e: Exception) { tone = null }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(BG)
-        }
+        val root = FrameLayout(this).apply { setBackgroundColor(BG) }
         content = FrameLayout(this)
-        root.addView(content, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         navBar = buildNav()
-        root.addView(navBar)
+        // Pływający pasek wyraźnie nad dolną krawędzią i gestem systemowym.
+        root.addView(navBar, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM).apply {
+            leftMargin = dp(14); rightMargin = dp(14); bottomMargin = dp(20)
+        })
         setContentView(root)
         showTab(0)
     }
@@ -176,11 +200,12 @@ class MainActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
-    private fun chip(text: String, selected: Boolean, onClick: () -> Unit): Button = Button(this).apply {
+    private fun chip(text: String, selected: Boolean, color: Int = VIOLET,
+                     onClick: () -> Unit): Button = Button(this).apply {
         this.text = text; textSize = 14f; isAllCaps = false
         setTextColor(if (selected) Color.WHITE else MUTED)
         if (selected) typeface = Typeface.DEFAULT_BOLD
-        background = if (selected) gradientBg(VIOLET, 0xFF6D28D9.toInt(), 999)
+        background = if (selected) gradientBg(color, INDIGO, 999)
                      else rounded(CARD2, 999, 0xFF33334F.toInt())
         setPadding(dp(14), dp(7), dp(14), dp(7))
         stateListAnimator = null
@@ -203,7 +228,7 @@ class MainActivity : Activity() {
     private fun scrollPage(build: LinearLayout.() -> Unit): ScrollView {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(28))
+            setPadding(dp(18), dp(18), dp(18), dp(122)) // miejsce na pływający pasek
         }
         col.build()
         return ScrollView(this).apply {
@@ -226,13 +251,15 @@ class MainActivity : Activity() {
     private fun buildNav(): LinearLayout {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(0xFF10101A.toInt())
-            setPadding(dp(8), dp(6), dp(8), dp(10))
+            background = rounded(0xF2181828.toInt(), 26, 0xFF3A3A5C.toInt())
+            elevation = dp(14).toFloat()
+            setPadding(dp(6), dp(8), dp(6), dp(8))
         }
-        val items = listOf("⚡\nTrening", "◎\nTesty", "📈\nPostępy", "👤\nProfil")
+        val items = listOf("🏠\nStart", "⚡\nTrening", "◎\nTesty", "📈\nPostępy", "👤\nProfil")
         items.forEachIndexed { i, label ->
             val b = Button(this).apply {
-                text = label; textSize = 12.5f; isAllCaps = false
+                text = label; textSize = 11.5f; isAllCaps = false
+                setPadding(dp(2), dp(8), dp(2), dp(8))
                 setTextColor(MUTED); background = rounded(Color.TRANSPARENT, 14)
                 stateListAnimator = null
                 setOnClickListener { if (!inGame) showTab(i) }
@@ -242,13 +269,16 @@ class MainActivity : Activity() {
         return bar
     }
 
+    private val navColors = listOf(CYAN, VIOLET, MAGENTA, LIME, AMBER)
     private fun refreshNav() {
         for (i in 0 until navBar.childCount) {
             val b = navBar.getChildAt(i) as Button
             val selected = i == currentTab
-            b.setTextColor(if (selected) CYAN else MUTED)
-            b.background = if (selected) rounded(0xFF1E1B33.toInt(), 14)
-                           else rounded(Color.TRANSPARENT, 14)
+            b.setTextColor(if (selected) Color.WHITE else MUTED)
+            if (selected) b.typeface = Typeface.DEFAULT_BOLD else b.typeface = Typeface.DEFAULT
+            b.background = if (selected)
+                gradientBg(navColors.getOrElse(i) { VIOLET }, INDIGO, 20)
+            else rounded(Color.TRANSPARENT, 20)
         }
     }
 
@@ -258,8 +288,9 @@ class MainActivity : Activity() {
         refreshNav()
         when (tab) {
             0 -> setScreen(homeScreen())
-            1 -> setScreen(testsScreen())
-            2 -> setScreen(progressScreen())
+            1 -> setScreen(trainingScreen())
+            2 -> setScreen(testsScreen())
+            3 -> setScreen(progressScreen())
             else -> setScreen(profileScreen())
         }
     }
@@ -273,8 +304,6 @@ class MainActivity : Activity() {
         val todayMs = store.todayDurationMs()
         val goalMin = settings.dailyGoalMin
         val goalFrac = min(1f, todayMs / (goalMin * 60000f))
-        val plan = currentPlan()
-        val planIsStarter = store.perModeRecent().count { it.value.third > 0 } < 3
 
         // logo
         val logoRow = LinearLayout(this@MainActivity).apply {
@@ -282,7 +311,7 @@ class MainActivity : Activity() {
         }
         val logoBadge = TextView(this@MainActivity).apply {
             text = "⚡"; textSize = 26f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-            background = gradientBg(VIOLET, CYAN, 16)
+            background = gradientBg(VIOLET, MAGENTA, 16)
             layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
         }
         logoRow.addView(logoBadge)
@@ -328,7 +357,7 @@ class MainActivity : Activity() {
             if (goalFrac >= 1f) " ✓ osiągnięty" else "", 14f, TEXT, bold = true))
         val goalBar = ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000; progress = (goalFrac * 1000).roundToInt()
-            progressDrawable = gradientBg(GREEN, CYAN, 999)
+            progressDrawable = gradientBg(GREEN, LIME, 999)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)).apply {
                 topMargin = dp(6)
             }
@@ -337,45 +366,49 @@ class MainActivity : Activity() {
         addView(statsCard)
 
         addView(spacer(16))
-        val firstMode = plan.firstOrNull()?.mode ?: "reaction"
-        addView(primaryButton("▶  Rozpocznij trening — ${Modes.byId(firstMode).name}") {
-            openConfig(firstMode)
+        // szybki start ostatniego trybu (bez planu i listy treningów na Start)
+        val quickMode = Modes.byId(last?.mode?.removeSuffix("_pro") ?: "reaction")
+        addView(primaryButton(
+            if (last == null) "▶  Szybki start — ${quickMode.name}"
+            else "▶  Szybki start — ${quickMode.name} (ostatni tryb)",
+            quickMode.color, quickMode.color2) {
+            openConfig(quickMode.id)
         }.apply { layoutParams = lp() })
 
-        // Mój trening
-        addView(sectionTitle("Mój trening (15 min)"))
-        val planCard = card()
-        planCard.addView(tv(
-            if (planIsStarter) "Plan startowy — po kilku sesjach dobierzemy ćwiczenia do Twoich najsłabszych trybów."
-            else "Plan dobrany do Twoich najsłabszych trybów na podstawie realnych wyników z ostatnich 30 dni.",
-            13f, MUTED))
-        plan.forEachIndexed { i, step ->
-            val m = Modes.byId(step.mode)
-            val r = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
-            }
-            r.addView(tv("${i + 1}.", 15f, CYAN, bold = true).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.WRAP_CONTENT)
-            })
-            val texts = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            texts.addView(tv("${m.glyph}  ${m.name}", 15f, TEXT, bold = true))
-            texts.addView(tv(step.reason, 12f, MUTED))
-            r.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            r.addView(tv("${step.minutes} min", 14f, m.color, bold = true))
-            planCard.addView(r)
+        addView(spacer(12))
+        val shortcutRow = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
-        planCard.addView(spacer(8))
-        planCard.addView(primaryButton("▶  Start planu treningowego", GREEN, CYAN) { startPlan(plan) })
-        planCard.addView(spacer(6))
-        planCard.addView(tv("Plan mierzy konkretne umiejętności w poszczególnych ćwiczeniach. " +
-            "Nie obiecujemy poprawy refleksu w określonym czasie — pokazujemy rzeczywiste zmiany Twoich wyników.",
-            11.5f, MUTED))
-        addView(planCard)
+        val customCard = card(14).apply {
+            background = gradientBg(0xFF2A1B4D.toInt(), 0xFF14324A.toInt(), 18)
+            isClickable = true
+            setOnClickListener { showTab(1) }
+        }
+        customCard.addView(tv("⚡", 24f, CYAN, bold = true))
+        customCard.addView(tv("Mój trening", 16f, TEXT, bold = true))
+        customCard.addView(tv("Utwórz własny, customowy plan ćwiczeń", 12.5f, MUTED))
+        shortcutRow.addView(customCard,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(6)
+            })
+        val premiumCard = card(14).apply {
+            background = gradientBg(0xFF3D2E07.toInt(), 0xFF3B1030.toInt(), 18)
+            isClickable = true
+            setOnClickListener { showTab(1) }
+        }
+        premiumCard.addView(tv("👑", 24f, GOLD, bold = true))
+        premiumCard.addView(tv("Premium", 16f, TEXT, bold = true))
+        premiumCard.addView(tv(
+            if (store.premiumActive())
+                "Aktywne: ${Premium.remainingLabel(store.premiumUntil(), System.currentTimeMillis())}"
+            else "Treningi Pro i statystyki na 12 h po reklamie", 12.5f, MUTED))
+        shortcutRow.addView(premiumCard,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(6)
+            })
+        addView(shortcutRow)
 
-        addView(sectionTitle("Tryby treningowe"))
-        Modes.ALL.forEach { mode -> addView(modeCard(mode)) }
-        addView(spacer(10))
+        addView(spacer(16))
         addView(tv("Pomiar czasu: zegar monotoniczny o wysokiej rozdzielczości. " +
             "Opóźnienia ekranu dotykowego, odświeżania i urządzenia wpływają na wynik — " +
             "porównuj przede wszystkim własne wyniki na tym samym telefonie.", 11.5f, MUTED))
@@ -389,14 +422,17 @@ class MainActivity : Activity() {
         }
 
     private fun modeCard(mode: ModeInfo): View {
-        val c = card(14).apply { layoutParams = lp(bottom = 10) }
+        val c = card(14).apply {
+            layoutParams = lp(bottom = 10)
+            background = rounded(CARD, 18, mode.color)
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
         val badge = TextView(this).apply {
             text = mode.glyph; textSize = 20f; gravity = Gravity.CENTER
             setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
-            background = gradientBg(mode.color, VIOLET, 14)
+            background = gradientBg(mode.color, mode.color2, 14)
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
         }
         row.addView(badge)
@@ -415,25 +451,6 @@ class MainActivity : Activity() {
         return c
     }
 
-    private fun currentPlan(): List<PlanStep> = Plan.personalized(store.perModeRecent())
-
-    private fun startPlan(plan: List<PlanStep>) {
-        planSteps = plan; planIndex = 0
-        startPlanStep()
-    }
-
-    private fun startPlanStep() {
-        val steps = planSteps ?: return
-        if (planIndex >= steps.size) {
-            planSteps = null
-            Toast.makeText(this, "Plan treningowy ukończony. Dobra robota!", Toast.LENGTH_LONG).show()
-            showTab(0); return
-        }
-        val mode = steps[planIndex].mode
-        startGame(GameConfig(mode, 1, defaultTrials(mode),
-            targetScale = settings.targetScale, choiceRules = savedRules()))
-    }
-
     private fun defaultTrials(mode: String): Int = when (mode) {
         "reaction" -> 10; "aim" -> 30; "flick" -> 25; "tracking" -> 1
         "choice" -> 20; "gonogo" -> 20; "peripheral" -> 15; "stroop" -> 20
@@ -444,6 +461,507 @@ class MainActivity : Activity() {
         val raw = settings.choiceRules
         val parsed = raw.split(",").mapNotNull { it.toIntOrNull() }
         return if (parsed.size == ChoiceStimuli.LIST.size) parsed else ChoiceStimuli.DEFAULT_RULES
+    }
+
+    // ---------- zakładka Trening: premium + własne plany customowe ----------
+    private fun trainingScreen(): View = scrollPage {
+        addView(tv("Trening", 28f, TEXT, bold = true))
+        addView(tv("Twórz własne, customowe treningi z dowolnych ćwiczeń — " +
+            "bez gotowych planów. Ty wybierasz tryby, poziomy i kolejność.", 14f, MUTED))
+
+        // --- Premium ---
+        addView(sectionTitle("👑 Treningi Premium"))
+        val premiumActive = store.premiumActive()
+        val pCard = card().apply {
+            background = gradientBg(0xFF2E2305.toInt(), 0xFF2A1030.toInt(), 18)
+        }
+        if (premiumActive) {
+            pCard.addView(tv("👑 Premium aktywne — " +
+                Premium.remainingLabel(store.premiumUntil(), System.currentTimeMillis()),
+                16f, GOLD, bold = true))
+            pCard.addView(tv("Treningi Pro i dodatkowe statystyki w Postępach są odblokowane.",
+                13f, MUTED))
+        } else {
+            pCard.addView(tv("Odblokuj na 12 godzin po obejrzeniu reklamy", 16f, GOLD, bold = true))
+            pCard.addView(tv("6 treningów Pro o wyższym poziomie trudności oraz dodatkowe " +
+                "statystyki w zakładce Postępy. Wszystko, co było darmowe, zostaje darmowe.",
+                13f, MUTED))
+            pCard.addView(spacer(10))
+            pCard.addView(primaryButton("👑  Odblokuj Premium na 12 h (reklama)", AMBER, PINK) {
+                unlockPremium()
+            })
+        }
+        addView(pCard)
+        addView(spacer(10))
+        Premium.MODES.forEach { pm ->
+            val base = Modes.byId(pm.baseMode)
+            val c = card(14).apply {
+                layoutParams = lp(bottom = 10)
+                background = rounded(CARD, 18, if (premiumActive) GOLD else 0xFF4A3A10.toInt())
+                isClickable = true
+                setOnClickListener { startPremium(pm) }
+            }
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            val badge = TextView(this@MainActivity).apply {
+                text = if (premiumActive) base.glyph else "🔒"
+                textSize = 19f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                background = gradientBg(GOLD, base.color, 14)
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            }
+            row.addView(badge)
+            val texts = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0)
+            }
+            texts.addView(tv("👑 ${pm.name}", 16.5f, TEXT, bold = true))
+            texts.addView(tv(pm.desc, 12.5f, MUTED))
+            val best = store.bestScore(pm.id)
+            if (best != null) texts.addView(
+                tv("Rekord Pro: ${Fmt.score(pm.baseMode, best)}", 12.5f, GOLD, bold = true))
+            row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(tv(if (premiumActive) "▶" else "👑", 20f, GOLD, bold = true))
+            c.addView(row)
+            addView(c)
+        }
+
+        // --- Własne plany ---
+        addView(sectionTitle("⚡ Moje treningi (customowe)"))
+        val plans = store.customPlans()
+        if (plans.isEmpty()) {
+            val empty = card(20).apply {
+                background = gradientBg(0xFF1B1440.toInt(), 0xFF0E2A3A.toInt(), 18)
+            }
+            empty.addView(tv("Nie masz jeszcze własnego treningu", 17f, TEXT, bold = true)
+                .apply { gravity = Gravity.CENTER })
+            empty.addView(spacer(6))
+            empty.addView(tv("Złóż plan z ulubionych ćwiczeń: wybierz tryby, poziomy " +
+                "trudności, liczbę prób i kolejność. Możesz zapisać wiele planów.",
+                13.5f, MUTED).apply { gravity = Gravity.CENTER })
+            empty.addView(spacer(14))
+            empty.addView(primaryButton("＋  Utwórz trening", VIOLET, CYAN) { openPlanEditor(null) })
+            addView(empty)
+        } else {
+            plans.forEach { plan ->
+                val c = card().apply { layoutParams = lp(bottom = 12) }
+                c.addView(tv(plan.name, 18f, TEXT, bold = true))
+                c.addView(tv(plan.summary() + " • " +
+                    plan.exercises.joinToString(" → ") { Modes.byId(it.mode).name },
+                    12.5f, MUTED))
+                plan.exercises.forEachIndexed { i, ex ->
+                    val m = Modes.byId(ex.mode)
+                    c.addView(tv("${i + 1}. ${m.glyph}  ${ex.label()}", 13.5f, m.color))
+                }
+                c.addView(spacer(10))
+                c.addView(primaryButton("▶  Start treningu", GREEN, TEAL) { startCustomPlan(plan) })
+                c.addView(spacer(8))
+                val btnRow = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                btnRow.addView(ghostButton("✎  Edytuj") { openPlanEditor(plan) }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { rightMargin = dp(6) }
+                })
+                btnRow.addView(ghostButton("🗑  Usuń") { confirmDeletePlan(plan) }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { leftMargin = dp(6) }
+                })
+                c.addView(btnRow)
+                addView(c)
+            }
+            addView(primaryButton("＋  Utwórz kolejny trening", VIOLET, MAGENTA) {
+                openPlanEditor(null)
+            })
+        }
+    }
+
+    private fun confirmDeletePlan(plan: CustomPlan) {
+        AlertDialog.Builder(this)
+            .setTitle("Usunąć trening „${plan.name}”?")
+            .setMessage("Plan zniknie z listy. Zapisane wyniki ćwiczeń zostaną w statystykach.")
+            .setPositiveButton("Usuń") { _, _ ->
+                store.deleteCustomPlan(plan.id)
+                Toast.makeText(this, "Trening usunięty.", Toast.LENGTH_SHORT).show()
+                setScreen(trainingScreen())
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
+    }
+
+    private fun openPlanEditor(plan: CustomPlan?) {
+        edPlanId = plan?.id ?: 0L
+        edName = plan?.name ?: ""
+        edExercises = plan?.exercises?.toMutableList() ?: mutableListOf()
+        edMode = "reaction"; edDifficulty = 1; edTrials = 10; edPrecision = false
+        setScreen(planEditorScreen())
+    }
+
+    private fun captureEditorName() {
+        edNameField?.let { edName = it.text.toString() }
+    }
+
+    private fun styledEditText(hintText: String, initial: String, accent: Int): EditText =
+        EditText(this).apply {
+            setText(initial)
+            hint = hintText
+            setHintTextColor(0xFF6E6E8C.toInt())
+            setTextColor(TEXT); textSize = 17f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            isSingleLine = true
+            background = rounded(0xFF141422.toInt(), 16, accent)
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            layoutParams = lp()
+        }
+
+    private fun planEditorScreen(): View = scrollPage {
+        addView(ghostButton("‹  Wróć do Treningu") { showTab(1) })
+        addView(spacer(14))
+        addView(tv(if (edPlanId == 0L) "＋ Nowy trening" else "✎ Edycja treningu",
+            26f, TEXT, bold = true))
+        addView(tv("Nazwij plan i dodaj ćwiczenia w wybranej kolejności.", 13.5f, MUTED))
+        addView(sectionTitle("Nazwa treningu"))
+        val nameField = styledEditText("np. Poranny refleks", edName, VIOLET)
+        edNameField = nameField
+        addView(nameField)
+
+        addView(sectionTitle("Dodaj ćwiczenie"))
+        // wybór trybu: 2 w rzędzie, każdy w swoim kolorze
+        Modes.ALL.chunked(2).forEach { pair ->
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            pair.forEach { mode ->
+                row.addView(chip("${mode.glyph} ${mode.name}", edMode == mode.id, mode.color) {
+                    captureEditorName()
+                    edMode = mode.id
+                    edTrials = defaultTrials(mode.id).coerceAtLeast(1)
+                    edPrecision = false
+                    setScreen(planEditorScreen())
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { rightMargin = dp(8); bottomMargin = dp(8) }
+                })
+            }
+            if (pair.size == 1) row.addView(View(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            })
+            addView(row)
+        }
+        val diffRow = chipRow().apply { layoutParams = lp(top = 6) }
+        listOf("Łatwy", "Średni", "Trudny").forEachIndexed { i, label ->
+            diffRow.addView(chip(label, edDifficulty == i, Palette.DIFFICULTY[i]) {
+                captureEditorName(); edDifficulty = i; setScreen(planEditorScreen())
+            })
+        }
+        addView(diffRow)
+        if (edMode != "tracking") {
+            val tRow = chipRow()
+            trialOptions(edMode).filter { it.first > 0 }.forEach { (value, label) ->
+                tRow.addView(chip(label, edTrials == value, Modes.byId(edMode).color) {
+                    captureEditorName(); edTrials = value; setScreen(planEditorScreen())
+                })
+            }
+            addView(tRow)
+        } else {
+            addView(tv("Tracking: jedna runda ${listOf(20, 30, 45)[edDifficulty]} s " +
+                "(długość zależy od poziomu).", 12.5f, MUTED))
+        }
+        if (edMode == "flick") {
+            val pRow = chipRow()
+            pRow.addView(chip("Cele normalne", !edPrecision, CYAN) {
+                captureEditorName(); edPrecision = false; setScreen(planEditorScreen())
+            })
+            pRow.addView(chip("Precyzyjny (małe cele)", edPrecision, MAGENTA) {
+                captureEditorName(); edPrecision = true; setScreen(planEditorScreen())
+            })
+            addView(pRow)
+        }
+        val selMode = Modes.byId(edMode)
+        addView(primaryButton("＋  Dodaj: ${selMode.name}", selMode.color, selMode.color2) {
+            captureEditorName()
+            edExercises += CustomExercise(edMode, edDifficulty,
+                if (edMode == "tracking") 1 else edTrials, edPrecision)
+            setScreen(planEditorScreen())
+        }.apply { layoutParams = lp(top = 8) })
+
+        addView(sectionTitle("Kolejność ćwiczeń (${edExercises.size})"))
+        if (edExercises.isEmpty()) {
+            addView(tv("Brak ćwiczeń — dodaj pierwsze powyżej.", 14f, MUTED))
+        }
+        edExercises.forEachIndexed { i, ex ->
+            val m = Modes.byId(ex.mode)
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = rounded(CARD, 16, m.color)
+                setPadding(dp(14), dp(10), dp(10), dp(10))
+                layoutParams = lp(bottom = 8)
+            }
+            row.addView(tv("${i + 1}.", 16f, m.color, bold = true).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+            row.addView(tv("${m.glyph}  ${ex.label()}", 14.5f, TEXT).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            fun smallBtn(label: String, enabled: Boolean, action: () -> Unit) = Button(this@MainActivity).apply {
+                text = label; textSize = 16f; isAllCaps = false
+                setTextColor(if (enabled) TEXT else 0xFF55556E.toInt())
+                background = rounded(CARD2, 12, 0xFF33334F.toInt())
+                stateListAnimator = null
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { leftMargin = dp(6) }
+                isEnabled = enabled
+                setOnClickListener { action() }
+            }
+            row.addView(smallBtn("↑", i > 0) {
+                captureEditorName()
+                edExercises = CustomPlans.move(edExercises, i, -1).toMutableList()
+                setScreen(planEditorScreen())
+            })
+            row.addView(smallBtn("↓", i < edExercises.size - 1) {
+                captureEditorName()
+                edExercises = CustomPlans.move(edExercises, i, 1).toMutableList()
+                setScreen(planEditorScreen())
+            })
+            row.addView(smallBtn("✕", true) {
+                captureEditorName()
+                edExercises.removeAt(i)
+                setScreen(planEditorScreen())
+            })
+            addView(row)
+        }
+
+        addView(spacer(18))
+        addView(primaryButton("💾  Zapisz trening", GREEN, TEAL) {
+            captureEditorName()
+            val name = edName.trim()
+            when {
+                name.isBlank() -> {
+                    Toast.makeText(this@MainActivity,
+                        "Podaj nazwę treningu.", Toast.LENGTH_LONG).show()
+                    edNameField?.requestFocus()
+                }
+                edExercises.isEmpty() -> Toast.makeText(this@MainActivity,
+                    "Dodaj co najmniej jedno ćwiczenie.", Toast.LENGTH_LONG).show()
+                else -> {
+                    val id = if (edPlanId == 0L) System.currentTimeMillis() else edPlanId
+                    store.upsertCustomPlan(CustomPlan(id, name, edExercises.toList()))
+                    Toast.makeText(this@MainActivity,
+                        "Zapisano trening „$name”.", Toast.LENGTH_SHORT).show()
+                    showTab(1)
+                }
+            }
+        })
+        if (edPlanId != 0L) {
+            addView(spacer(10))
+            addView(ghostButton("🗑  Usuń ten trening") {
+                store.customPlans().firstOrNull { it.id == edPlanId }?.let { confirmDeletePlan(it) }
+            })
+        }
+    }
+
+    private fun startCustomPlan(plan: CustomPlan) {
+        if (plan.exercises.isEmpty()) {
+            Toast.makeText(this, "Ten trening nie ma ćwiczeń — edytuj go i dodaj ćwiczenia.",
+                Toast.LENGTH_LONG).show()
+            return
+        }
+        planExercises = plan.exercises
+        planName = plan.name
+        planIndex = 0
+        planResults.clear()
+        startPlanStep()
+    }
+
+    private fun startPlanStep() {
+        val exercises = planExercises ?: return
+        if (planIndex >= exercises.size) {
+            setScreen(planSummaryScreen())
+            return
+        }
+        val ex = exercises[planIndex]
+        startGame(GameConfig(ex.mode, ex.difficulty, ex.trials, ex.precision,
+            targetScale = settings.targetScale, choiceRules = savedRules()))
+    }
+
+    private fun planSummaryScreen(): View = scrollPage {
+        addView(tv("✓ Trening ukończony", 15f, GREEN, bold = true))
+        addView(tv(planName.ifBlank { "Mój trening" }, 28f, TEXT, bold = true))
+        val totalXp = planResults.sumOf { it.xp }
+        val totalMs = planResults.sumOf { it.durationMs }
+        addView(tv("${planResults.size} ćwiczeń • ${Fmt.duration(totalMs)} • +$totalXp XP",
+            14.5f, CYAN, bold = true))
+        addView(spacer(14))
+        if (planResults.isEmpty()) {
+            addView(tv("Brak zapisanych wyników z tego treningu.", 14f, MUTED))
+        }
+        planResults.forEachIndexed { i, r ->
+            val m = Modes.byId(r.mode)
+            val c = card(14).apply {
+                layoutParams = lp(bottom = 10)
+                background = rounded(CARD, 18, m.color)
+            }
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            val texts = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(tv("${i + 1}. ${m.glyph}  ${m.name} • ${r.difficulty}",
+                15.5f, TEXT, bold = true))
+            texts.addView(tv("Celność ${Fmt.pct(r.accuracy)} • trafienia ${r.hits} • " +
+                "błędy ${r.errors} • +${r.xp} XP", 12.5f, MUTED))
+            row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(tv(Fmt.score(r.mode, r.score), 18f, m.color, bold = true))
+            c.addView(row)
+            addView(c)
+        }
+        addView(spacer(8))
+        addView(primaryButton("⚡  Wróć do Treningu", VIOLET, CYAN) {
+            planExercises = null; planResults.clear(); showTab(1)
+        })
+        addView(spacer(10))
+        addView(ghostButton("📈  Zobacz Postępy") {
+            planExercises = null; planResults.clear(); showTab(3)
+        })
+    }
+
+    // ---------- Premium: odblokowanie reklamą ----------
+    private fun startPremium(pm: PremiumMode) {
+        if (!store.premiumActive()) {
+            unlockPremium { startPremium(pm) }
+            return
+        }
+        planExercises = null
+        startGame(GameConfig(pm.baseMode, 2, pm.trials,
+            precision = pm.baseMode == "flick",
+            targetScale = settings.targetScale, choiceRules = savedRules(), pro = true))
+    }
+
+    private fun unlockPremium(onUnlocked: () -> Unit = { showTab(currentTab) }) {
+        if (store.premiumActive()) {
+            Toast.makeText(this, "👑 Premium aktywne — " +
+                Premium.remainingLabel(store.premiumUntil(), System.currentTimeMillis()),
+                Toast.LENGTH_LONG).show()
+            onUnlocked()
+            return
+        }
+        if (!AdsConfig.adsActive) {
+            showInfoDialog("👑 Premium wkrótce",
+                "Treningi Premium będą dostępne po aktywacji reklam w aplikacji. " +
+                "Wszystkie darmowe tryby i własne treningi działają bez zmian.")
+            return
+        }
+        if (settings.adsConsent < 0) {
+            showAdsConsentDialog { unlockPremium(onUnlocked) }
+            return
+        }
+        Toast.makeText(this, "Ładowanie reklamy…", Toast.LENGTH_SHORT).show()
+        StartIoRewardedProvider.show(this,
+            personalized = settings.adsConsent == 1,
+            onReward = {
+                store.setPremiumUntil(Premium.unlockUntil(System.currentTimeMillis()))
+                Toast.makeText(this,
+                    "👑 Premium odblokowane na 12 godzin!", Toast.LENGTH_LONG).show()
+                onUnlocked()
+            },
+            onUnavailable = {
+                showInfoDialog("Reklama niedostępna",
+                    "Nie udało się załadować reklamy (brak sieci albo brak reklamy " +
+                    "dla Twojego regionu). Premium nie zostało odblokowane — " +
+                    "spróbuj ponownie za chwilę.")
+            },
+            onClosedWithoutReward = {
+                Toast.makeText(this,
+                    "Reklama zamknięta przed końcem — Premium nie zostało odblokowane.",
+                    Toast.LENGTH_LONG).show()
+            })
+    }
+
+    private fun showInfoDialog(title: String, message: String) {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(CARD, 22, GOLD)
+            setPadding(dp(22), dp(20), dp(22), dp(20))
+        }
+        col.addView(tv(title, 20f, TEXT, bold = true))
+        col.addView(spacer(8))
+        col.addView(tv(message, 14.5f, MUTED))
+        col.addView(spacer(16))
+        lateinit var dialog: AlertDialog
+        col.addView(primaryButton("Rozumiem", VIOLET, CYAN) { dialog.dismiss() })
+        dialog = AlertDialog.Builder(this).setView(col).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+    }
+
+    private fun showAdsConsentDialog(onChosen: () -> Unit) {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(CARD, 22, VIOLET)
+            setPadding(dp(22), dp(20), dp(22), dp(20))
+        }
+        col.addView(tv("👑 Reklamy Premium", 20f, TEXT, bold = true))
+        col.addView(spacer(8))
+        col.addView(tv("Premium odblokowujesz, oglądając reklamę Start.io. Reklama może " +
+            "być spersonalizowana (dopasowana do Twoich zainteresowań, z użyciem " +
+            "identyfikatora reklamowego) albo niespersonalizowana. Wybór możesz " +
+            "zmienić w Profilu. Treningi i wyniki zawsze zostają na telefonie.",
+            14f, MUTED))
+        col.addView(spacer(16))
+        lateinit var dialog: AlertDialog
+        col.addView(primaryButton("Zgadzam się na spersonalizowane", VIOLET, MAGENTA) {
+            settings.adsConsent = 1; dialog.dismiss(); onChosen()
+        })
+        col.addView(spacer(10))
+        col.addView(ghostButton("Tylko niespersonalizowane") {
+            settings.adsConsent = 0; dialog.dismiss(); onChosen()
+        })
+        col.addView(spacer(10))
+        col.addView(ghostButton("Anuluj") { dialog.dismiss() })
+        dialog = AlertDialog.Builder(this).setView(col).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+    }
+
+    /** Ładny dialog z polem tekstowym w kolorystyce aplikacji. */
+    private fun showStyledTextDialog(
+        title: String, hint: String, initial: String, accent: Int,
+        saveLabel: String = "Zapisz", onSave: (String) -> Unit
+    ) {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(CARD, 24, accent)
+            setPadding(dp(22), dp(20), dp(22), dp(20))
+        }
+        col.addView(tv(title, 21f, TEXT, bold = true))
+        col.addView(spacer(14))
+        val input = styledEditText(hint, initial, accent)
+        input.setSelection(input.text.length)
+        col.addView(input)
+        val error = tv("", 13f, RED, bold = true).apply { visibility = View.GONE }
+        col.addView(error)
+        col.addView(spacer(16))
+        lateinit var dialog: AlertDialog
+        col.addView(primaryButton(saveLabel, accent, INDIGO) {
+            val value = input.text.toString().trim()
+            if (value.isBlank()) {
+                error.text = "Pole nie może być puste."
+                error.visibility = View.VISIBLE
+                input.requestFocus()
+            } else {
+                dialog.dismiss()
+                onSave(value)
+            }
+        })
+        col.addView(spacer(10))
+        col.addView(ghostButton("Anuluj") { dialog.dismiss() })
+        dialog = AlertDialog.Builder(this).setView(col).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        input.requestFocus()
+        dialog.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
     }
 
     // ---------- zakładka Testy ----------
@@ -506,7 +1024,7 @@ class MainActivity : Activity() {
         addView(sectionTitle("Poziom trudności"))
         val diffRow = chipRow()
         listOf("Łatwy", "Średni", "Trudny").forEachIndexed { i, label ->
-            diffRow.addView(chip(label, cfgDifficulty == i) {
+            diffRow.addView(chip(label, cfgDifficulty == i, Palette.DIFFICULTY[i]) {
                 cfgDifficulty = i; setScreen(configScreen())
             })
         }
@@ -522,7 +1040,7 @@ class MainActivity : Activity() {
             addView(sectionTitle("Liczba prób"))
             val tRow = chipRow()
             trialOptions(mode.id).forEach { (value, label) ->
-                tRow.addView(chip(label, cfgTrials == value) {
+                tRow.addView(chip(label, cfgTrials == value, mode.color) {
                     cfgTrials = value; setScreen(configScreen())
                 })
             }
@@ -534,8 +1052,8 @@ class MainActivity : Activity() {
         if (mode.id == "flick") {
             addView(sectionTitle("Tryb precyzyjny"))
             val pRow = chipRow()
-            pRow.addView(chip("Wyłączony", !cfgPrecision) { cfgPrecision = false; setScreen(configScreen()) })
-            pRow.addView(chip("Włączony (małe cele)", cfgPrecision) { cfgPrecision = true; setScreen(configScreen()) })
+            pRow.addView(chip("Wyłączony", !cfgPrecision, CYAN) { cfgPrecision = false; setScreen(configScreen()) })
+            pRow.addView(chip("Włączony (małe cele)", cfgPrecision, MAGENTA) { cfgPrecision = true; setScreen(configScreen()) })
             addView(pRow)
         }
 
@@ -558,7 +1076,7 @@ class MainActivity : Activity() {
                 row.addView(tv(stim.name, 15f, TEXT).apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
-                row.addView(chip(ChoiceStimuli.actionName(cfgRules[i]), true) {
+                row.addView(chip(ChoiceStimuli.actionName(cfgRules[i]), true, stim.color) {
                     cfgRules[i] = (cfgRules[i] + 1) % 3
                     settings.choiceRules = cfgRules.joinToString(",")
                     setScreen(configScreen())
@@ -568,8 +1086,8 @@ class MainActivity : Activity() {
         }
 
         addView(spacer(22))
-        addView(primaryButton("▶  Start — ${mode.name}", mode.color, VIOLET) {
-            planSteps = null
+        addView(primaryButton("▶  Start — ${mode.name}", mode.color, mode.color2) {
+            planExercises = null
             startGame(GameConfig(mode.id, cfgDifficulty, cfgTrials, cfgPrecision,
                 settings.targetScale, cfgRules.toList()))
         })
@@ -591,7 +1109,7 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF10101A.toInt())
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        val hudText = tv(mode.name, 14f, TEXT, bold = true).apply {
+        val hudText = tv(if (config.pro) "👑 ${mode.name} Pro" else mode.name, 14f, TEXT, bold = true).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val pauseBtn = ghostButton("⏸ Pauza") { pauseGame(showOverlay = true) }
@@ -603,7 +1121,7 @@ class MainActivity : Activity() {
         gameView = gv
         gv.listener = object : GameView.Listener {
             override fun onHud(text: String) {
-                hudText.text = "${mode.name}\n$text"
+                hudText.text = "${if (config.pro) "👑 " else ""}${mode.name}${if (config.pro) " Pro" else ""}\n$text"
             }
             override fun onFeedback(kind: Int) = feedback(kind)
             override fun onFinish(outcome: GameOutcome) = onGameFinished(config, outcome)
@@ -628,7 +1146,7 @@ class MainActivity : Activity() {
         pauseCard.addView(ghostButton("↻  Zacznij od nowa") { startGame(config) })
         pauseCard.addView(spacer(10))
         pauseCard.addView(ghostButton("✕  Anuluj trening") {
-            gameView?.cancel(); planSteps = null; showTab(currentTab)
+            gameView?.cancel(); planExercises = null; planResults.clear(); showTab(currentTab)
         })
         overlay.addView(pauseCard)
         pauseOverlay = overlay
@@ -679,22 +1197,25 @@ class MainActivity : Activity() {
         val score = outcome.scoreOverride ?: avg
         val xp = Xp.forSession(outcome.hits, outcome.errors, accuracy,
             outcome.durationMs, outcome.completed)
-        val previous = store.forMode(config.mode, 1).firstOrNull()
-        val prevBest = store.bestScore(config.mode)
+        val sessionMode = if (config.pro) "${config.mode}_pro" else config.mode
+        val previous = store.forMode(sessionMode, 1).firstOrNull()
+        val prevBest = store.bestScore(sessionMode)
         val isRecord = prevBest != null && score > 0 &&
             (if (mode.lowerBetter) score < prevBest else score > prevBest)
         val badgesBefore = earnedBadges()
         val result = SessionResult(
-            mode = config.mode, ts = System.currentTimeMillis(),
+            mode = sessionMode, ts = System.currentTimeMillis(),
             durationMs = outcome.durationMs, score = score, avgMs = avg,
             medianMs = Stats.median(outcome.timesMs),
             bestMs = outcome.timesMs.minOrNull() ?: 0.0,
             worstMs = outcome.timesMs.maxOrNull() ?: 0.0,
             hits = outcome.hits, errors = outcome.errors, accuracy = accuracy,
-            xp = xp, difficulty = listOf("Łatwy", "Średni", "Trudny")[config.difficulty],
+            xp = xp, difficulty = if (config.pro) "Premium Pro"
+                else listOf("Łatwy", "Średni", "Trudny")[config.difficulty],
             detail = outcome.detail
         )
         store.insert(result)
+        if (planExercises != null) planResults += result
         if (isRecord) store.markRecord()
         val newBadges = earnedBadges() - badgesBefore
         setScreen(resultsScreen(result, previous, isRecord, newBadges, config))
@@ -713,7 +1234,7 @@ class MainActivity : Activity() {
                               config: GameConfig): View = scrollPage {
         val mode = Modes.byId(result.mode)
         addView(tv("Podsumowanie", 15f, MUTED, bold = true))
-        addView(tv("${mode.glyph}  ${mode.name}", 27f, TEXT, bold = true))
+        addView(tv("${if (config.pro) "👑 " else ""}${mode.glyph}  ${mode.name}${if (config.pro) " Pro" else ""}", 27f, TEXT, bold = true))
         addView(tv("${result.difficulty} • ${Fmt.duration(result.durationMs)}", 13.5f, MUTED))
         if (isRecord) {
             addView(spacer(10))
@@ -782,24 +1303,24 @@ class MainActivity : Activity() {
         addView(grid)
 
         addView(spacer(18))
-        val steps = planSteps
-        if (steps != null && planIndex < steps.size - 1) {
-            addView(primaryButton("▶  Następne ćwiczenie planu (${planIndex + 2}/${steps.size})",
-                GREEN, CYAN) {
+        val exercises = planExercises
+        if (exercises != null && planIndex < exercises.size - 1) {
+            addView(primaryButton("▶  Następne ćwiczenie (${planIndex + 2}/${exercises.size})",
+                GREEN, TEAL) {
                 planIndex++; startPlanStep()
             })
             addView(spacer(10))
-        } else if (steps != null) {
-            addView(primaryButton("✓  Zakończ plan treningowy", GREEN, CYAN) {
+        } else if (exercises != null) {
+            addView(primaryButton("✓  Podsumowanie treningu", GREEN, TEAL) {
                 planIndex++; startPlanStep()
             })
             addView(spacer(10))
         }
         addView(primaryButton("↻  Zagraj ponownie") { startGame(config) })
         addView(spacer(10))
-        addView(ghostButton("Zmień ustawienia trybu") { planSteps = null; openConfig(result.mode) })
+        addView(ghostButton("Zmień ustawienia trybu") { planExercises = null; openConfig(result.mode.removeSuffix("_pro")) })
         addView(spacer(10))
-        addView(ghostButton("Strona główna") { planSteps = null; showTab(0) })
+        addView(ghostButton("Start") { planExercises = null; planResults.clear(); showTab(0) })
     }
 
     // ---------- Postępy ----------
@@ -815,8 +1336,9 @@ class MainActivity : Activity() {
             return@scrollPage
         }
         val rangeRow = chipRow().apply { layoutParams = lp(top = 12) }
-        listOf(7 to "7 dni", 30 to "30 dni", 3650 to "Wszystko").forEach { (days, label) ->
-            rangeRow.addView(chip(label, progressRangeDays == days) {
+        listOf(7 to "7 dni", 30 to "30 dni", 3650 to "Wszystko").forEachIndexed { i, (days, label) ->
+            rangeRow.addView(chip(label, progressRangeDays == days,
+                listOf(CYAN, MAGENTA, AMBER)[i]) {
                 progressRangeDays = days; setScreen(progressScreen())
             })
         }
@@ -847,7 +1369,7 @@ class MainActivity : Activity() {
 
         addView(sectionTitle("Celność (wszystkie tryby)"))
         addView(ChartView(this@MainActivity).apply {
-            points = inRange.map { it.accuracy }; color = CYAN; unit = "%"
+            points = inRange.map { it.accuracy }; color = MAGENTA; unit = "%"
             emptyText = "Brak sesji w tym okresie"
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
         })
@@ -872,6 +1394,120 @@ class MainActivity : Activity() {
                 " — ${Fmt.signedDelta("reaction", cur.second, prevW.second)}" else "", 14.5f, TEXT))
         cmp.addView(tv("Śr. celność: ${Fmt.pct(cur.third)} (poprzednio ${Fmt.pct(prevW.third)})", 14.5f, TEXT))
         addView(cmp)
+
+        // --- dodatkowe statystyki Premium ---
+        addView(sectionTitle("👑 Statystyki Premium"))
+        if (!store.premiumActive()) {
+            val locked = card().apply {
+                background = gradientBg(0xFF2E2305.toInt(), 0xFF2A1030.toInt(), 18)
+            }
+            locked.addView(tv("🔒 Odblokuj dodatkowe statystyki na 12 h", 16f, GOLD, bold = true))
+            locked.addView(spacer(6))
+            locked.addView(tv("Spójność wyników, trend 7 vs 30 dni, najlepsze i najgorsze " +
+                "sesje, rozkład celności, skuteczność wg poziomu trudności, najdłuższa " +
+                "seria i aktywność wg dni tygodnia — wyłącznie z Twoich realnych danych.",
+                13.5f, MUTED))
+            locked.addView(spacer(12))
+            locked.addView(primaryButton("👑  Odblokuj Premium (reklama)", AMBER, PINK) {
+                unlockPremium { setScreen(progressScreen()) }
+            })
+            addView(locked)
+        } else {
+            val ps = card().apply {
+                background = rounded(CARD, 18, GOLD)
+            }
+            ps.addView(tv("👑 Premium aktywne — " +
+                Premium.remainingLabel(store.premiumUntil(), System.currentTimeMillis()),
+                14.5f, GOLD, bold = true))
+            // spójność per tryb
+            ps.addView(spacer(10))
+            ps.addView(tv("Spójność wyników (rozrzut)", 15.5f, TEXT, bold = true))
+            var anyConsistency = false
+            Modes.ALL.forEach { mode ->
+                val scores = all.filter { it.mode == mode.id }.map { it.score }
+                if (scores.size >= 2) {
+                    anyConsistency = true
+                    val pct = PremiumStats.consistencyPct(scores)
+                    ps.addView(tv("${mode.glyph} ${mode.name}: ±${pct.roundToInt()}% — " +
+                        PremiumStats.consistencyLabel(pct), 13.5f, mode.color))
+                }
+            }
+            if (!anyConsistency) ps.addView(tv(
+                "Zagraj co najmniej 2 sesje w jednym trybie, aby zobaczyć spójność.",
+                13f, MUTED))
+            // trend 7 vs 30 dni
+            ps.addView(spacer(12))
+            ps.addView(tv("Trend: ostatnie 7 dni vs wcześniejsze 23 dni", 15.5f, TEXT, bold = true))
+            var anyTrend = false
+            Modes.ALL.forEach { mode ->
+                val recent = PremiumStats.avgInRange(all, mode.id, now - week, now + 1)
+                val earlier = PremiumStats.avgInRange(all, mode.id, now - 30L * 86400000, now - week)
+                if (recent > 0 && earlier > 0) {
+                    anyTrend = true
+                    ps.addView(tv("${mode.glyph} ${mode.name}: ${Fmt.score(mode.id, recent)} " +
+                        "vs ${Fmt.score(mode.id, earlier)} — " +
+                        Fmt.signedDelta(mode.id, recent, earlier), 13.5f, mode.color))
+                }
+            }
+            if (!anyTrend) ps.addView(tv(
+                "Brak danych z obu okresów w tym samym trybie.", 13f, MUTED))
+            // najlepsze / najgorsze sesje
+            ps.addView(spacer(12))
+            ps.addView(tv("Najlepsze i najgorsze sesje", 15.5f, TEXT, bold = true))
+            val fmtDay = SimpleDateFormat("dd.MM.yyyy", Locale("pl", "PL"))
+            var anyBest = false
+            Modes.ALL.forEach { mode ->
+                val bestS = PremiumStats.bestSession(all, mode.id)
+                val worstS = PremiumStats.worstSession(all, mode.id)
+                if (bestS != null && worstS != null && bestS.ts != worstS.ts) {
+                    anyBest = true
+                    ps.addView(tv("${mode.glyph} ${mode.name}: najlepsza " +
+                        "${Fmt.score(mode.id, bestS.score)} (${fmtDay.format(Date(bestS.ts))}), " +
+                        "najgorsza ${Fmt.score(mode.id, worstS.score)} " +
+                        "(${fmtDay.format(Date(worstS.ts))})", 13.5f, mode.color))
+                }
+            }
+            if (!anyBest) ps.addView(tv("Zagraj więcej sesji, aby porównać skrajne wyniki.",
+                13f, MUTED))
+            // rozkład celności
+            ps.addView(spacer(12))
+            ps.addView(tv("Rozkład celności sesji", 15.5f, TEXT, bold = true))
+            val dist = PremiumStats.accuracyDistribution(all)
+            val distLabels = listOf("<50%", "50–69%", "70–84%", "85–94%", "95–100%")
+            val distColors = listOf(RED, ORANGE, AMBER, LIME, GREEN)
+            val maxDist = max(1, dist.maxOrNull() ?: 1)
+            dist.forEachIndexed { i, count ->
+                val bar = "█".repeat((count * 18 / maxDist).coerceAtLeast(if (count > 0) 1 else 0))
+                ps.addView(tv("${distLabels[i]}  $bar $count", 13.5f, distColors[i]))
+            }
+            // skuteczność wg trudności
+            ps.addView(spacer(12))
+            ps.addView(tv("Celność wg poziomu trudności", 15.5f, TEXT, bold = true))
+            val byDiff = PremiumStats.byDifficulty(all)
+            listOf("Łatwy", "Średni", "Trudny", "Premium Pro").forEachIndexed { i, label ->
+                val v = byDiff[label]
+                if (v != null) ps.addView(tv(
+                    "$label: ${Fmt.pct(v.first)} (${v.second} sesji)", 13.5f,
+                    if (label == "Premium Pro") GOLD else Palette.DIFFICULTY[i]))
+            }
+            // serie i dni tygodnia
+            ps.addView(spacer(12))
+            ps.addView(tv("Regularność", 15.5f, TEXT, bold = true))
+            ps.addView(tv("Najdłuższa seria: ${PremiumStats.longestStreak(store.dayKeys())} dni " +
+                "• bieżąca: ${store.streak()} dni", 13.5f, ORANGE))
+            val offset = java.util.TimeZone.getDefault()
+                .getOffset(System.currentTimeMillis()).toLong()
+            val weekday = PremiumStats.weekdayActivity(
+                all.map { Streaks.dayKey(it.ts, offset) })
+            val dayNames = listOf("pon", "wt", "śr", "czw", "pt", "sob", "niedz")
+            val maxDay = max(1, weekday.maxOrNull() ?: 1)
+            weekday.forEachIndexed { i, count ->
+                val bar = "█".repeat((count * 18 / maxDay).coerceAtLeast(if (count > 0) 1 else 0))
+                ps.addView(tv("${dayNames[i]}  $bar $count sesji", 13.5f,
+                    Palette.CHART[i % Palette.CHART.size]))
+            }
+            addView(ps)
+        }
 
         addView(sectionTitle("Rekordy osobiste"))
         val recCard = card()
@@ -964,6 +1600,30 @@ class MainActivity : Activity() {
             addView(row)
         }
 
+        addView(sectionTitle("👑 Premium"))
+        val premCard = card().apply { background = rounded(CARD, 18, GOLD) }
+        if (store.premiumActive()) {
+            premCard.addView(tv("👑 Premium aktywne — " +
+                Premium.remainingLabel(store.premiumUntil(), System.currentTimeMillis()),
+                15.5f, GOLD, bold = true))
+            premCard.addView(tv("Treningi Pro w zakładce Trening i dodatkowe statystyki " +
+                "w Postępach są odblokowane.", 13f, MUTED))
+        } else {
+            premCard.addView(tv("Treningi Pro i dodatkowe statystyki na 12 h po reklamie.",
+                14.5f, TEXT))
+            premCard.addView(spacer(10))
+            premCard.addView(primaryButton("👑  Odblokuj Premium (reklama)", AMBER, PINK) {
+                unlockPremium { setScreen(profileScreen()) }
+            })
+        }
+        premCard.addView(spacer(10))
+        premCard.addView(ghostButton("Zgoda na reklamy: " + when (settings.adsConsent) {
+            1 -> "spersonalizowane"; 0 -> "niespersonalizowane"; else -> "nie wybrano"
+        }) {
+            showAdsConsentDialog { setScreen(profileScreen()) }
+        })
+        addView(premCard)
+
         addView(sectionTitle("Ustawienia"))
         val setCard = card()
         fun switchRow(label: String, desc: String, value: Boolean, onChange: (Boolean) -> Unit) {
@@ -1036,31 +1696,29 @@ class MainActivity : Activity() {
         dataCard.addView(spacer(10))
         dataCard.addView(ghostButton("🗑  Usuń wszystkie dane") { confirmReset() })
         dataCard.addView(spacer(8))
-        dataCard.addView(tv("Wszystkie dane zapisują się lokalnie na telefonie (SQLite). " +
-            "Aplikacja działa offline i nie wymaga konta.", 12.5f, MUTED))
+        dataCard.addView(tv("Wyniki i plany zapisują się lokalnie na telefonie (SQLite). " +
+            "Trening działa offline i nie wymaga konta; internet jest używany tylko " +
+            "do reklam Premium (Start.io).", 12.5f, MUTED))
         addView(dataCard)
 
         addView(spacer(16))
-        addView(tv("ReflexX 1.0 • Pomiar zegarem monotonicznym. Wyniki zależą też od opóźnień " +
+        addView(tv("ReflexX 1.1 • Pomiar zegarem monotonicznym. Wyniki zależą też od opóźnień " +
             "ekranu i urządzenia. Peripheral Vision to trening uwagi przestrzennej, " +
-            "nie badanie medyczne wzroku.", 11.5f, MUTED))
+            "nie badanie medyczne wzroku. Reklamy Premium obsługuje Start.io.", 11.5f, MUTED))
     }
 
     private fun editName() {
-        val input = EditText(this).apply {
-            setText(settings.userName)
-            hint = "Twoje imię"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        showStyledTextDialog(
+            title = "✎ Twoje imię",
+            hint = "Wpisz imię do powitania",
+            initial = settings.userName,
+            accent = VIOLET,
+            saveLabel = "💾  Zapisz imię"
+        ) { value ->
+            settings.userName = value
+            Toast.makeText(this, "Cześć, $value!", Toast.LENGTH_SHORT).show()
+            setScreen(profileScreen())
         }
-        AlertDialog.Builder(this)
-            .setTitle("Imię w powitaniu")
-            .setView(input)
-            .setPositiveButton("Zapisz") { _, _ ->
-                settings.userName = input.text.toString().trim()
-                setScreen(profileScreen())
-            }
-            .setNegativeButton("Anuluj", null)
-            .show()
     }
 
     private fun confirmReset() {

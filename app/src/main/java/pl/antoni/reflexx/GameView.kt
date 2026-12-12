@@ -30,7 +30,9 @@ data class GameConfig(
     val precision: Boolean = false,
     val targetScale: Float = 1.0f,
     /** Choice Reaction: akcja per bodziec 0=kliknij, 1=kliknij 2×, 2=ignoruj */
-    val choiceRules: List<Int> = ChoiceStimuli.DEFAULT_RULES
+    val choiceRules: List<Int> = ChoiceStimuli.DEFAULT_RULES,
+    /** Wariant Premium (Pro) — trudniejsze parametry tego samego trybu. */
+    val pro: Boolean = false
 )
 
 data class GameOutcome(
@@ -139,7 +141,8 @@ class GameView(context: Context) : View(context) {
     private val stroopColors = listOf(
         "CZERWONY" to 0xFFEF4444.toInt(), "ZIELONY" to 0xFF22E58A.toInt(),
         "NIEBIESKI" to 0xFF3B82F6.toInt(), "ŻÓŁTY" to 0xFFFACC15.toInt(),
-        "FIOLETOWY" to 0xFFA855F7.toInt(), "TURKUSOWY" to 0xFF22D3EE.toInt()
+        "FIOLETOWY" to 0xFFA855F7.toInt(), "TURKUSOWY" to 0xFF22D3EE.toInt(),
+        "RÓŻOWY" to 0xFFF472B6.toInt(), "LIMONKOWY" to 0xFFA3E635.toInt()
     )
     private var stroopWord = 0; private var stroopInk = 0
     private var stroopOptions: List<Int> = emptyList()
@@ -263,7 +266,8 @@ class GameView(context: Context) : View(context) {
         }
         listener?.onFinish(
             GameOutcome(times.toList(), hits, errors, accOverride, scoreOverride,
-                max(0L, duration), detail, completed)
+                max(0L, duration),
+                if (c.pro) "👑 Premium Pro • $detail" else detail, completed)
         )
     }
 
@@ -292,13 +296,27 @@ class GameView(context: Context) : View(context) {
         subMessage = if (trial == 0 && falstarts == 0)
             (if (c.mode == "audio") "Dotknij ekranu, gdy usłyszysz sygnał" else "Nie klikaj przed sygnałem") else ""
         messageColor = Color.WHITE
-        val range = when (c.difficulty) { 0 -> 1200L..3000L; 1 -> 1500L..4500L; else -> 1000L..6000L }
+        val range = if (c.pro) 800L..2600L else when (c.difficulty) { 0 -> 1200L..3000L; 1 -> 1500L..4500L; else -> 1000L..6000L }
         schedule(Runnable {
             if (!running || paused) return@Runnable
             phase = "go"; stimulusNano = SystemClock.elapsedRealtimeNanos()
             if (c.mode == "audio") { listener?.onFeedback(2); message = "Sygnał!" }
             else message = "KLIKAJ!"
             subMessage = ""; invalidate()
+            if (c.pro) {
+                // Reaction Pro: okno odpowiedzi 600 ms
+                schedule(Runnable {
+                    if (running && !paused && phase == "go") {
+                        missed++; errors++; trial++
+                        message = "Za wolno!"; messageColor = 0xFFFACC15.toInt()
+                        subMessage = "Okno Pro to 600 ms"
+                        listener?.onFeedback(1); phase = "feedback"
+                        if (roundDone()) schedule(Runnable { finish(true) }, 800)
+                        else schedule(Runnable { if (running && !paused) nextReactionTrial() }, 800)
+                        updateHud(); invalidate()
+                    }
+                }, 600)
+            }
         }, rnd.nextLong(range.first, range.last))
         updateHud(); invalidate()
     }
@@ -315,6 +333,7 @@ class GameView(context: Context) : View(context) {
                 schedule(Runnable { if (running && !paused) nextReactionTrial() }, 900)
             }
             "go" -> {
+                clearPending()
                 val ms = (SystemClock.elapsedRealtimeNanos() - stimulusNano) / 1_000_000.0
                 times += ms; hits++; trial++
                 message = "${ms.roundToInt()} ms"; messageColor = 0xFF22E58A.toInt()
@@ -332,8 +351,9 @@ class GameView(context: Context) : View(context) {
         val c = cfg ?: return
         if (width == 0 || height == 0) { schedule(Runnable { spawnTarget() }, 50); return }
         val baseDp = when (c.mode) {
-            "aim" -> when (c.difficulty) { 0 -> 54f; 1 -> 44f; else -> 34f }
+            "aim" -> if (c.pro) 26f else when (c.difficulty) { 0 -> 54f; 1 -> 44f; else -> 34f }
             else -> when {
+                c.pro -> rnd.nextInt(13, 20).toFloat()
                 c.precision -> rnd.nextInt(16, 26).toFloat()
                 c.difficulty == 0 -> rnd.nextInt(38, 60).toFloat()
                 c.difficulty == 1 -> rnd.nextInt(28, 52).toFloat()
@@ -355,12 +375,27 @@ class GameView(context: Context) : View(context) {
         tx = bestX; ty = bestY; prevTx = tx; prevTy = ty
         targetSpawnNano = SystemClock.elapsedRealtimeNanos()
         phase = "target"; message = ""; subMessage = ""
+        if (c.pro) {
+            // Aim Pro: cel znika po 900 ms, Flick Pro: limit 1,2 s na cel
+            val limitMs = if (c.mode == "aim") 900L else 1200L
+            schedule(Runnable {
+                if (running && !paused && phase == "target") {
+                    errors++; missed++; trial++
+                    ripples += Ripple(tx, ty, SystemClock.elapsedRealtimeNanos(), 0xFFFACC15.toInt())
+                    listener?.onFeedback(1)
+                    if (roundDone()) { phase = "feedback"; schedule(Runnable { finish(true) }, 350) }
+                    else spawnTarget()
+                    updateHud(); invalidate()
+                }
+            }, limitMs)
+        }
         updateHud(); invalidate()
     }
 
     private fun tapTarget(x: Float, y: Float) {
         if (phase != "target") return
         if (hypot(x - tx, y - ty) <= tr) {
+            clearPending()
             val ms = (SystemClock.elapsedRealtimeNanos() - targetSpawnNano) / 1_000_000.0
             times += ms; hits++; trial++
             ripples += Ripple(tx, ty, SystemClock.elapsedRealtimeNanos(), Modes.byId(cfg!!.mode).color)
@@ -378,11 +413,11 @@ class GameView(context: Context) : View(context) {
     // ---------- Tracking ----------
     private fun startTracking() {
         val c = cfg ?: return
-        trackDurationMs = when (c.difficulty) { 0 -> 20000L; 1 -> 30000L; else -> 45000L }
+        trackDurationMs = if (c.pro) 45000L else when (c.difficulty) { 0 -> 20000L; 1 -> 30000L; else -> 45000L }
         if (width == 0) { schedule(Runnable { startTracking() }, 50); return }
-        br = dp(when (c.difficulty) { 0 -> 46f; 1 -> 40f; else -> 34f } * c.targetScale)
+        br = dp((if (c.pro) 30f else when (c.difficulty) { 0 -> 46f; 1 -> 40f; else -> 34f }) * c.targetScale)
         bx = width / 2f; by = height / 2f
-        val speed = dp(when (c.difficulty) { 0 -> 150f; 1 -> 220f; else -> 300f })
+        val speed = dp(if (c.pro) 430f else when (c.difficulty) { 0 -> 150f; 1 -> 220f; else -> 300f })
         val ang = rnd.nextDouble(0.0, 2 * PI)
         bvx = (cos(ang) * speed).toFloat(); bvy = (sin(ang) * speed).toFloat()
         phase = "tracking"
@@ -402,11 +437,11 @@ class GameView(context: Context) : View(context) {
             val c = cfg ?: return
             // nieregularny ruch: zmiana kierunku i prędkości
             if (now >= nextDirChangeUptime) {
-                val base = dp(when (c.difficulty) { 0 -> 150f; 1 -> 220f; else -> 300f })
+                val base = dp(if (c.pro) 430f else when (c.difficulty) { 0 -> 150f; 1 -> 220f; else -> 300f })
                 val speed = base * rnd.nextFloat().let { 0.7f + it * 0.8f }
                 val ang = rnd.nextDouble(0.0, 2 * PI)
                 bvx = (cos(ang) * speed).toFloat(); bvy = (sin(ang) * speed).toFloat()
-                nextDirChangeUptime = now + rnd.nextLong(700, 2100)
+                nextDirChangeUptime = now + if (c.pro) rnd.nextLong(420, 1100) else rnd.nextLong(700, 2100)
                 dirChangeNano = SystemClock.elapsedRealtimeNanos()
                 awaitingRegain = !wasContact
             }
@@ -560,10 +595,11 @@ class GameView(context: Context) : View(context) {
             } while (hypot(x - cx, y - cy) < minDist && tries < 40)
             sigX = x; sigY = y
             val progress = if (trialsTotal() > 0) trial.toFloat() / trialsTotal() else 0f
-            sigAlpha = (255 - progress * 130).roundToInt().coerceIn(110, 255)
+            sigAlpha = if (c.pro) (165 - progress * 70).roundToInt().coerceIn(80, 165)
+            else (255 - progress * 130).roundToInt().coerceIn(110, 255)
             stimulusNano = SystemClock.elapsedRealtimeNanos()
             phase = "flash"; subMessage = ""
-            val flashMs = when (c.difficulty) { 0 -> 650L; 1 -> 450L; else -> 280L }
+            val flashMs = if (c.pro) 170L else when (c.difficulty) { 0 -> 650L; 1 -> 450L; else -> 280L }
             schedule(Runnable {
                 if (!running || paused) return@Runnable
                 phase = "answer"; message = "Gdzie był sygnał?"
@@ -592,7 +628,7 @@ class GameView(context: Context) : View(context) {
         val distDp = hypot(x - sigX, y - sigY) / density
         indicationDistSumDp += distDp; indicationCount++
         trial++
-        val threshold = when (cfg!!.difficulty) { 0 -> 110f; 1 -> 95f; else -> 80f }
+        val threshold = if (cfg!!.pro) 65f else when (cfg!!.difficulty) { 0 -> 110f; 1 -> 95f; else -> 80f }
         if (distDp <= threshold) {
             hits++
             times += (SystemClock.elapsedRealtimeNanos() - stimulusNano) / 1_000_000.0
@@ -615,17 +651,18 @@ class GameView(context: Context) : View(context) {
         phase = "gap"; message = ""; subMessage = ""
         schedule(Runnable {
             if (!running || paused) return@Runnable
-            stroopInk = rnd.nextInt(stroopColors.size)
+            val colorCount = if (c.pro) stroopColors.size else 6
+            stroopInk = rnd.nextInt(colorCount)
             stroopWord = if (rnd.nextFloat() < 0.8f) {
-                var w = rnd.nextInt(stroopColors.size)
-                if (w == stroopInk) w = (w + 1) % stroopColors.size
+                var w = rnd.nextInt(colorCount)
+                if (w == stroopInk) w = (w + 1) % colorCount
                 w
             } else stroopInk
-            val others = stroopColors.indices.filter { it != stroopInk }.shuffled(rnd).take(3)
+            val others = (0 until colorCount).filter { it != stroopInk }.shuffled(rnd).take(3)
             stroopOptions = (others + stroopInk).shuffled(rnd)
             stimulusNano = SystemClock.elapsedRealtimeNanos()
             phase = "question"
-            val limit = when (c.difficulty) { 0 -> 3200L; 1 -> 2400L; else -> 1700L }
+            val limit = if (c.pro) 1300L else when (c.difficulty) { 0 -> 3200L; 1 -> 2400L; else -> 1700L }
             schedule(Runnable {
                 if (running && !paused && phase == "question") evaluateStroop(-1)
             }, limit)

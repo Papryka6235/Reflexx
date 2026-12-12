@@ -89,7 +89,7 @@ class Store(context: Context) :
     fun totalXp(): Int = all().sumOf { it.xp }
     fun totalHits(): Int = all().sumOf { it.hits }
     fun sessionCount(): Int = all().size
-    fun modesPlayed(): Int = all().map { it.mode }.toSet().size
+    fun modesPlayed(): Int = all().map { it.mode.removeSuffix("_pro") }.toSet().size
     fun bestAccuracy(): Double = all().maxOfOrNull { it.accuracy } ?: 0.0
     fun bestTracking(): Double = forMode("tracking").maxOfOrNull { it.score } ?: 0.0
     fun bestReactionAvg(): Double =
@@ -128,8 +128,33 @@ class Store(context: Context) :
 
     fun resetAll() {
         writableDatabase.delete("sessions", null, null)
-        prefs.edit().remove("has_record").remove("badges_seen").apply()
+        // Premium i zgoda reklam zostają (odblokowanie nie jest danymi treningowymi).
+        prefs.edit().remove("has_record").remove("badges_seen")
+            .remove("custom_plans").apply()
     }
+
+    // --- własne plany treningowe (customowe, tworzone przez użytkownika) ---
+    fun customPlans(): List<CustomPlan> =
+        CustomPlans.decode(prefs.getString("custom_plans", "") ?: "")
+    fun saveCustomPlans(plans: List<CustomPlan>) {
+        prefs.edit().putString("custom_plans", CustomPlans.encode(plans)).apply()
+    }
+    fun upsertCustomPlan(plan: CustomPlan) {
+        val plans = customPlans().toMutableList()
+        val idx = plans.indexOfFirst { it.id == plan.id }
+        if (idx >= 0) plans[idx] = plan else plans += plan
+        saveCustomPlans(plans)
+    }
+    fun deleteCustomPlan(id: Long) =
+        saveCustomPlans(customPlans().filter { it.id != id })
+
+    // --- premium (12 h po reklamie z nagrodą) ---
+    fun premiumUntil(): Long = prefs.getLong("premium_until", 0L)
+    fun setPremiumUntil(untilMs: Long) {
+        prefs.edit().putLong("premium_until", untilMs).apply()
+    }
+    fun premiumActive(nowMs: Long = System.currentTimeMillis()): Boolean =
+        Premium.isActive(premiumUntil(), nowMs)
 
     fun exportCsv(): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
@@ -183,6 +208,9 @@ class Settings(private val prefs: SharedPreferences) {
         get() = prefs.getInt("frequency", 0); set(v) = prefs.edit().putInt("frequency", v).apply()
     var userName: String
         get() = prefs.getString("user_name", "") ?: ""; set(v) = prefs.edit().putString("user_name", v).apply()
+    /** Zgoda reklam: -1 nie pytano, 0 tylko niespersonalizowane, 1 spersonalizowane. */
+    var adsConsent: Int
+        get() = prefs.getInt("ads_consent", -1); set(v) = prefs.edit().putInt("ads_consent", v).apply()
     var choiceRules: String
         get() = prefs.getString("choice_rules", "") ?: ""
         set(v) = prefs.edit().putString("choice_rules", v).apply()

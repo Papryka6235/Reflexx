@@ -57,22 +57,78 @@ fun main() {
     check("reakcja 0 nie daje odznaki fast200",
         "fast200" !in Badges.earned(0, 0.0, 0.0, 0, 0, 0.0, 0, false))
 
-    // plan
-    val starter = Plan.starter()
-    check("plan startowy 15 min", Plan.totalMinutes(starter) == 15)
-    check("plan startowy 5 kroków", starter.size == 5)
-    check("plan bez danych = startowy", Plan.personalized(emptyMap()) == starter)
-    val perMode = mapOf(
-        "reaction" to Triple(95.0, 220.0, 5),
-        "aim" to Triple(60.0, 700.0, 4),
-        "stroop" to Triple(55.0, 900.0, 3),
-        "tracking" to Triple(80.0, 0.0, 2)
+    // własne plany customowe
+    val plan1 = CustomPlan(100L, "Poranny | refleks; 1", listOf(
+        CustomExercise("reaction", 1, 10),
+        CustomExercise("flick", 2, 25, precision = true),
+        CustomExercise("tracking", 0, 1)
+    ))
+    val plan2 = CustomPlan(200L, "Wieczór", listOf(CustomExercise("stroop", 2, 20)))
+    val decoded = CustomPlans.decode(CustomPlans.encode(listOf(plan1, plan2)))
+    check("plany: zapis/odczyt liczba", decoded.size == 2)
+    check("plany: nazwa ze znakami specjalnymi", decoded[0].name == plan1.name)
+    check("plany: kolejność ćwiczeń zachowana",
+        decoded[0].exercises.map { it.mode } == listOf("reaction", "flick", "tracking"))
+    check("plany: precyzyjny zachowany", decoded[0].exercises[1].precision)
+    check("plany: trudność i próby zachowane",
+        decoded[0].exercises[1].difficulty == 2 && decoded[0].exercises[1].trials == 25)
+    check("plany: pusto = brak planów", CustomPlans.decode("").isEmpty())
+    check("plany: śmieci pomijane", CustomPlans.decode("xyz\n1|a|nieznany,1,5").first().exercises.isEmpty())
+    val moved = CustomPlans.move(plan1.exercises, 0, 1)
+    check("plany: przesunięcie w dół", moved.map { it.mode } == listOf("flick", "reaction", "tracking"))
+    check("plany: przesunięcie poza zakres bez zmian",
+        CustomPlans.move(plan1.exercises, 0, -1) == plan1.exercises)
+    check("plany: etykieta ćwiczenia", plan1.exercises[2].label().contains("20 s"))
+
+    // premium 12 h
+    val now = 1_700_000_000_000L
+    check("premium: aktywne po odblokowaniu", Premium.isActive(Premium.unlockUntil(now), now))
+    check("premium: wygasa po 12 h", !Premium.isActive(Premium.unlockUntil(now), now + Premium.UNLOCK_MS))
+    check("premium: aktywne minutę przed końcem",
+        Premium.isActive(Premium.unlockUntil(now), now + Premium.UNLOCK_MS - 60000))
+    check("premium: remaining 0 po wygaśnięciu",
+        Premium.remainingMs(now, now + 1000) == 0L)
+    check("premium: etykieta 12 h", Premium.remainingLabel(Premium.unlockUntil(now), now).contains("12 h"))
+    check("premium: 6 trybów Pro", Premium.MODES.size == 6)
+    check("premium: tryby Pro mają bazę",
+        Premium.MODES.all { pm -> Modes.ALL.any { it.id == pm.baseMode } })
+    check("tryb Pro rozpoznawany", Modes.isPro("aim_pro") && Modes.byId("aim_pro").id == "aim")
+
+    // statystyki premium
+    fun sess(mode: String, ts: Long, score: Double, acc: Double, diff: String = "Średni") =
+        SessionResult(mode, ts, 60000, score, score, score, score, score, 10, 2, acc, 20, diff, "")
+    check("spójność: stałe wyniki = 0%", approx(PremiumStats.consistencyPct(listOf(250.0, 250.0, 250.0)), 0.0))
+    check("spójność: rozrzut > 0", PremiumStats.consistencyPct(listOf(200.0, 300.0)) > 15)
+    check("spójność: jedna sesja = 0", PremiumStats.consistencyPct(listOf(250.0)) == 0.0)
+    val sessions = listOf(
+        sess("reaction", now - 86400000, 240.0, 96.0),
+        sess("reaction", now - 10L * 86400000, 280.0, 88.0),
+        sess("tracking", now - 86400000, 82.0, 82.0, "Trudny"),
+        sess("aim", now - 86400000, 500.0, 45.0, "Łatwy")
     )
-    val personal = Plan.personalized(perMode)
-    check("plan personalny 15 min", Plan.totalMinutes(personal) == 15)
-    check("plan personalny: najsłabszy pierwszy (stroop/aim)",
-        personal.first().mode in listOf("stroop", "aim"))
-    check("plan personalny: unikalne tryby", personal.map { it.mode }.toSet().size == 5)
+    check("trend: średnia 7 dni", approx(
+        PremiumStats.avgInRange(sessions, "reaction", now - 7L * 86400000, now + 1), 240.0))
+    check("trend: średnia wcześniejsza", approx(
+        PremiumStats.avgInRange(sessions, "reaction", now - 30L * 86400000, now - 7L * 86400000), 280.0))
+    check("trend: brak danych = 0",
+        PremiumStats.avgInRange(sessions, "stroop", 0, now + 1) == 0.0)
+    val dist = PremiumStats.accuracyDistribution(sessions)
+    check("rozkład celności suma", dist.sum() == sessions.size)
+    check("rozkład celności przedziały", dist == listOf(1, 0, 1, 1, 1))
+    val byDiff = PremiumStats.byDifficulty(sessions)
+    check("celność wg trudności", byDiff["Trudny"]?.second == 1 && byDiff["Średni"]?.second == 2)
+    check("najdłuższa seria", PremiumStats.longestStreak(setOf(1L, 2L, 3L, 7L, 8L)) == 3)
+    check("najdłuższa seria pusto", PremiumStats.longestStreak(emptySet()) == 0)
+    // dzień epoki 0 = czwartek -> indeks 3 (pon=0)
+    check("dzień tygodnia: epoka = czwartek", PremiumStats.weekdayActivity(listOf(0L))[3] == 1)
+    check("dzień tygodnia: poniedziałek", PremiumStats.weekdayActivity(listOf(4L))[0] == 1)
+    check("najlepsza sesja reaction (mniej=lepiej)",
+        PremiumStats.bestSession(sessions, "reaction")?.score == 240.0)
+    check("najgorsza sesja reaction",
+        PremiumStats.worstSession(sessions, "reaction")?.score == 280.0)
+    check("najlepsza sesja tracking (więcej=lepiej)",
+        PremiumStats.bestSession(sessions, "tracking")?.score == 82.0)
+    check("brak sesji trybu = null", PremiumStats.bestSession(sessions, "stroop") == null)
 
     // formatowanie
     check("Fmt.ms 247.4", Fmt.ms(247.4) == "247 ms")

@@ -10,42 +10,64 @@ import kotlin.math.sqrt
 data class ModeInfo(
     val id: String, val name: String, val short: String, val desc: String,
     val glyph: String, val color: Int, val lowerBetter: Boolean, val scoreUnit: String,
-    val note: String = ""
+    val note: String = "", val color2: Int = 0xFF8B5CF6.toInt()
 )
+
+/** Spójna, szeroka paleta premium ReflexX (ciemne tło, neonowe akcenty). */
+object Palette {
+    val VIOLET = 0xFF8B5CF6.toInt(); val INDIGO = 0xFF6366F1.toInt()
+    val CYAN = 0xFF22D3EE.toInt();   val BLUE = 0xFF38BDF8.toInt()
+    val GREEN = 0xFF22E58A.toInt();  val LIME = 0xFFA3E635.toInt()
+    val AMBER = 0xFFFBBF24.toInt();  val ORANGE = 0xFFFB923C.toInt()
+    val PINK = 0xFFF472B6.toInt();   val MAGENTA = 0xFFE879F9.toInt()
+    val TEAL = 0xFF2DD4BF.toInt();   val RED = 0xFFF87171.toInt()
+    val GOLD = 0xFFFACC15.toInt()
+    /** Gradienty kart/akcentów — pary kolorów. */
+    val GRADIENTS = listOf(
+        VIOLET to CYAN, INDIGO to MAGENTA, GREEN to TEAL, AMBER to ORANGE,
+        PINK to VIOLET, BLUE to INDIGO, LIME to GREEN, ORANGE to PINK
+    )
+    /** Kolory poziomów trudności: łatwy / średni / trudny. */
+    val DIFFICULTY = listOf(GREEN, AMBER, RED)
+    /** Kolory serii wykresów. */
+    val CHART = listOf(CYAN, MAGENTA, LIME, AMBER, BLUE, PINK, TEAL, ORANGE)
+}
 
 object Modes {
     val ALL = listOf(
         ModeInfo("reaction", "Reaction Time", "Szybkość reakcji na sygnał wzrokowy",
             "Czekaj na zielony sygnał i dotknij ekranu najszybciej, jak potrafisz. Kliknięcie przed sygnałem to falstart.",
-            "⚡", 0xFF22E58A.toInt(), true, "ms"),
+            "⚡", 0xFF22E58A.toInt(), true, "ms", color2 = 0xFF2DD4BF.toInt()),
         ModeInfo("aim", "Aim Trainer", "Precyzyjne trafianie w cele",
             "Dotykaj pojawiające się cele. Po każdym trafieniu pojawia się kolejny — liczy się szybkość i celność.",
-            "◎", 0xFF8B5CF6.toInt(), true, "ms"),
+            "◎", 0xFF8B5CF6.toInt(), true, "ms", color2 = 0xFFE879F9.toInt()),
         ModeInfo("flick", "Flick Training", "Szybkie przenoszenie palca między celami",
             "Cele pojawiają się daleko od siebie i mają różne wielkości. Tryb precyzyjny używa małych celów.",
-            "➤", 0xFF22D3EE.toInt(), true, "ms"),
+            "➤", 0xFF22D3EE.toInt(), true, "ms", color2 = 0xFF6366F1.toInt()),
         ModeInfo("tracking", "Tracking", "Śledzenie poruszającego się celu",
             "Utrzymuj palec na poruszającej się kulce. Zmienia kierunek, przyspiesza i zwalnia.",
-            "◉", 0xFFF472B6.toInt(), false, "%"),
+            "◉", 0xFFF472B6.toInt(), false, "%", color2 = 0xFF8B5CF6.toInt()),
         ModeInfo("choice", "Choice Reaction", "Rozpoznawanie bodźców i reguł",
             "Każdy kolor i kształt ma swoją regułę: kliknij, kliknij dwa razy albo zignoruj. Reguły możesz zmienić przed startem.",
-            "◆", 0xFFFACC15.toInt(), true, "ms"),
+            "◆", 0xFFFBBF24.toInt(), true, "ms", color2 = 0xFFFB923C.toInt()),
         ModeInfo("gonogo", "Go / No-Go", "Kontrola reakcji",
             "Klikaj tylko przy zielonym sygnale. Czerwony sygnał oznacza: powstrzymaj się.",
-            "●", 0xFF34D399.toInt(), true, "ms"),
+            "●", 0xFFA3E635.toInt(), true, "ms", color2 = 0xFF22E58A.toInt()),
         ModeInfo("peripheral", "Peripheral Vision", "Uwaga przestrzenna poza centrum",
             "Patrz w punkt na środku ekranu. Krótkie sygnały pojawiają się z boku — wskaż, gdzie je widziałeś.",
             "✦", 0xFF60A5FA.toInt(), true, "ms",
-            "To trening uwagi przestrzennej, a nie badanie medyczne wzroku."),
+            "To trening uwagi przestrzennej, a nie badanie medyczne wzroku.", color2 = 0xFF22D3EE.toInt()),
         ModeInfo("stroop", "Color / Stroop Focus", "Koncentracja i przetwarzanie informacji",
             "Wskaż kolor tekstu, a nie znaczenie słowa. Słowo „CZERWONY” może być napisane na zielono.",
-            "Aa", 0xFFFB923C.toInt(), true, "ms"),
+            "Aa", 0xFFFB923C.toInt(), true, "ms", color2 = 0xFFF472B6.toInt()),
         ModeInfo("audio", "Audio Reaction", "Reakcja na sygnał dźwiękowy",
             "Czekaj na sygnał dźwiękowy i dotknij ekranu, gdy go usłyszysz.",
             "♪", 0xFF2DD4BF.toInt(), true, "ms",
-            "Opóźnienie toru audio i sprzętu wpływa na pomiar — wynik nie jest laboratoryjnie dokładny.")
+            "Opóźnienie toru audio i sprzętu wpływa na pomiar — wynik nie jest laboratoryjnie dokładny.", color2 = 0xFF38BDF8.toInt())
     )
-    fun byId(id: String): ModeInfo = ALL.firstOrNull { it.id == id } ?: ALL[0]
+    fun byId(id: String): ModeInfo =
+        ALL.firstOrNull { it.id == id.removeSuffix("_pro") } ?: ALL[0]
+    fun isPro(id: String): Boolean = id.endsWith("_pro")
 }
 
 /** Wynik jednej rundy — zapisywany w bazie i pokazywany na podsumowaniu. */
@@ -189,46 +211,187 @@ object Badges {
     }
 }
 
-data class PlanStep(val mode: String, val minutes: Int, val reason: String)
+/** Jedno ćwiczenie we własnym (customowym) treningu użytkownika. */
+data class CustomExercise(
+    val mode: String,
+    val difficulty: Int,   // 0 łatwy, 1 średni, 2 trudny
+    val trials: Int,       // liczba prób/celów (tracking: 1 runda)
+    val precision: Boolean = false
+) {
+    fun label(): String {
+        val m = Modes.byId(mode)
+        val diff = listOf("Łatwy", "Średni", "Trudny").getOrElse(difficulty) { "Średni" }
+        val amount = if (mode == "tracking") "runda ${listOf(20, 30, 45).getOrElse(difficulty) { 30 }} s"
+                     else "$trials prób"
+        return "${m.name} • $diff • $amount" + if (precision) " • precyzyjny" else ""
+    }
+}
 
-object Plan {
-    /** Plan startowy 15 min wg briefu — gdy brak danych o wynikach. */
-    fun starter(): List<PlanStep> = listOf(
-        PlanStep("reaction", 3, "Rozgrzewka i pomiar bazowy"),
-        PlanStep("aim", 4, "Celność i szybkość trafiania"),
-        PlanStep("flick", 3, "Przenoszenie palca między celami"),
-        PlanStep("choice", 3, "Rozpoznawanie bodźców"),
-        PlanStep("tracking", 2, "Śledzenie ruchu")
-    )
+/** Własny plan treningowy utworzony przez użytkownika (bez gotowych planów). */
+data class CustomPlan(val id: Long, val name: String, val exercises: List<CustomExercise>) {
+    fun summary(): String = "${exercises.size} " + when (exercises.size) {
+        1 -> "ćwiczenie"; 2, 3, 4 -> "ćwiczenia"; else -> "ćwiczeń"
+    }
+}
 
-    /**
-     * Plan dobrany do najsłabszych trybów. Słabość = niska celność i wolny czas
-     * względem pozostałych trybów użytkownika (tylko realne dane, bez norm zewnętrznych).
-     * perMode: mode -> (średnia celność, średni czas ms, liczba sesji)
-     */
-    fun personalized(perMode: Map<String, Triple<Double, Double, Int>>): List<PlanStep> {
-        val played = perMode.filter { it.value.third > 0 }
-        if (played.size < 3) return starter()
-        val accs = played.values.map { it.first }
-        val times = played.values.map { it.second }.filter { it > 0 }
-        val accMin = accs.minOrNull() ?: 0.0; val accMax = accs.maxOrNull() ?: 100.0
-        val tMin = times.minOrNull() ?: 0.0; val tMax = times.maxOrNull() ?: 1.0
-        fun weakness(mode: String): Double {
-            val (acc, time, _) = played[mode] ?: return 0.5 // niegrany tryb: średni priorytet
-            val accWeak = if (accMax > accMin) 1.0 - (acc - accMin) / (accMax - accMin) else 0.5
-            val timeWeak = if (tMax > tMin && time > 0) (time - tMin) / (tMax - tMin) else 0.5
-            return accWeak * 0.6 + timeWeak * 0.4
+object CustomPlans {
+    // Format zapisu (prefs): plany rozdzielone \n, pola |, ćwiczenia ;, pola ćwiczenia ,
+    // Nazwa planu kodowana procentowo dla znaków specjalnych.
+    private fun enc(s: String): String = s.replace("%", "%25").replace("|", "%7C")
+        .replace(";", "%3B").replace("\n", "%0A")
+    private fun dec(s: String): String = s.replace("%0A", "\n").replace("%3B", ";")
+        .replace("%7C", "|").replace("%25", "%")
+
+    fun encode(plans: List<CustomPlan>): String = plans.joinToString("\n") { plan ->
+        val ex = plan.exercises.joinToString(";") {
+            "${it.mode},${it.difficulty},${it.trials},${if (it.precision) 1 else 0}"
         }
-        val ranked = Modes.ALL.map { it.id }.sortedByDescending { weakness(it) }
-        val minutes = listOf(4, 4, 3, 2, 2) // razem 15 min
-        return ranked.take(5).mapIndexed { i, mode ->
-            val playedMode = played.containsKey(mode)
-            PlanStep(mode, minutes[i],
-                if (playedMode) "Jeden z Twoich słabszych trybów wg ostatnich wyników"
-                else "Tryb jeszcze nietrenowany — warto go poznać")
+        "${plan.id}|${enc(plan.name)}|$ex"
+    }
+
+    fun decode(raw: String): List<CustomPlan> {
+        if (raw.isBlank()) return emptyList()
+        return raw.lines().mapNotNull { line ->
+            val parts = line.split("|")
+            if (parts.size < 3) return@mapNotNull null
+            val id = parts[0].toLongOrNull() ?: return@mapNotNull null
+            val exercises = parts[2].split(";").filter { it.isNotBlank() }.mapNotNull { e ->
+                val f = e.split(",")
+                if (f.size < 3) return@mapNotNull null
+                val mode = f[0]
+                if (Modes.ALL.none { it.id == mode }) return@mapNotNull null
+                CustomExercise(
+                    mode = mode,
+                    difficulty = (f[1].toIntOrNull() ?: 1).coerceIn(0, 2),
+                    trials = (f[2].toIntOrNull() ?: 10).coerceIn(1, 200),
+                    precision = f.getOrNull(3) == "1"
+                )
+            }
+            CustomPlan(id, dec(parts[1]).ifBlank { "Mój trening" }, exercises)
         }
     }
-    fun totalMinutes(steps: List<PlanStep>): Int = steps.sumOf { it.minutes }
+
+    /** Przesunięcie ćwiczenia w kolejności; zwraca nową listę (bez zmian poza zakresem). */
+    fun move(exercises: List<CustomExercise>, index: Int, delta: Int): List<CustomExercise> {
+        val target = index + delta
+        if (index !in exercises.indices || target !in exercises.indices) return exercises
+        val out = exercises.toMutableList()
+        val item = out.removeAt(index); out.add(target, item)
+        return out
+    }
+}
+
+/** Wariant premium trybu — odblokowywany reklamą na 12 h. */
+data class PremiumMode(
+    val id: String, val baseMode: String, val name: String, val desc: String,
+    val trials: Int
+)
+
+object Premium {
+    const val UNLOCK_MS: Long = 12L * 60 * 60 * 1000
+    val MODES = listOf(
+        PremiumMode("reaction_pro", "reaction", "Reaction Pro",
+            "Krótsze oczekiwanie i okno odpowiedzi 600 ms — spóźniona reakcja to błąd.", 15),
+        PremiumMode("aim_pro", "aim", "Aim Pro",
+            "Mniejsze cele, które znikają po 900 ms. Liczy się refleks i celność.", 30),
+        PremiumMode("flick_pro", "flick", "Flick Pro",
+            "Bardzo małe cele daleko od siebie i limit 1,2 s na cel.", 25),
+        PremiumMode("tracking_pro", "tracking", "Tracking Pro",
+            "Szybsza, mniejsza i bardziej nieregularna kulka przez 45 s.", 1),
+        PremiumMode("stroop_pro", "stroop", "Stroop Pro",
+            "8 kolorów i krótszy limit czasu na odpowiedź.", 25),
+        PremiumMode("peripheral_pro", "peripheral", "Peripheral Pro",
+            "Słabsze i krótsze sygnały boczne, dokładniejsze wskazanie.", 15)
+    )
+    fun byId(id: String): PremiumMode? = MODES.firstOrNull { it.id == id }
+    fun isActive(untilMs: Long, nowMs: Long): Boolean = untilMs > nowMs
+    fun remainingMs(untilMs: Long, nowMs: Long): Long = max(0L, untilMs - nowMs)
+    /** Nowe wygaśnięcie po obejrzeniu reklamy: 12 h od teraz (nie sumuje się). */
+    fun unlockUntil(nowMs: Long): Long = nowMs + UNLOCK_MS
+    fun remainingLabel(untilMs: Long, nowMs: Long): String {
+        val ms = remainingMs(untilMs, nowMs)
+        if (ms <= 0) return "nieaktywne"
+        val totalMin = (ms + 59999) / 60000
+        val h = totalMin / 60; val m = totalMin % 60
+        return if (h > 0) "jeszcze $h h ${m} min" else "jeszcze $m min"
+    }
+}
+
+/** Dodatkowe statystyki premium — wyłącznie z realnych danych użytkownika. */
+object PremiumStats {
+    /** Spójność wyników trybu: odchylenie / średnia w % (mniej = stabilniej). */
+    fun consistencyPct(scores: List<Double>): Double {
+        val xs = scores.filter { it > 0 }
+        if (xs.size < 2) return 0.0
+        val m = Stats.mean(xs)
+        return if (m <= 0) 0.0 else Stats.stdDev(xs) * 100.0 / m
+    }
+    fun consistencyLabel(pct: Double): String = when {
+        pct <= 0 -> "za mało danych"
+        pct < 8 -> "bardzo stabilne wyniki"
+        pct < 15 -> "stabilne wyniki"
+        pct < 25 -> "umiarkowany rozrzut"
+        else -> "duży rozrzut — warto trenować regularnie"
+    }
+    /** Średnia z okresu [fromMs, toMs). */
+    fun avgInRange(sessions: List<SessionResult>, mode: String,
+                   fromMs: Long, toMs: Long): Double {
+        val xs = sessions.filter { it.mode == mode && it.ts in fromMs until toMs && it.score > 0 }
+            .map { it.score }
+        return if (xs.isEmpty()) 0.0 else Stats.mean(xs)
+    }
+    /** Rozkład celności sesji w przedziałach <50, 50–69, 70–84, 85–94, 95–100. */
+    fun accuracyDistribution(sessions: List<SessionResult>): List<Int> {
+        val buckets = IntArray(5)
+        for (s in sessions) {
+            val i = when {
+                s.accuracy < 50 -> 0; s.accuracy < 70 -> 1; s.accuracy < 85 -> 2
+                s.accuracy < 95 -> 3; else -> 4
+            }
+            buckets[i]++
+        }
+        return buckets.toList()
+    }
+    /** difficulty -> (średnia celność, liczba sesji). */
+    fun byDifficulty(sessions: List<SessionResult>): Map<String, Pair<Double, Int>> =
+        sessions.groupBy { it.difficulty }.mapValues { (_, rows) ->
+            Stats.mean(rows.map { it.accuracy }) to rows.size
+        }
+    /** Najdłuższa seria kolejnych dni z treningiem w historii. */
+    fun longestStreak(dayKeys: Set<Long>): Int {
+        if (dayKeys.isEmpty()) return 0
+        var best = 1
+        for (day in dayKeys) {
+            if (!dayKeys.contains(day - 1)) {
+                var len = 1; var d = day
+                while (dayKeys.contains(d + 1)) { d++; len++ }
+                if (len > best) best = len
+            }
+        }
+        return best
+    }
+    /** Aktywność wg dnia tygodnia: indeks 0=poniedziałek … 6=niedziela. */
+    fun weekdayActivity(dayKeys: Collection<Long>): List<Int> {
+        val counts = IntArray(7)
+        for (day in dayKeys) {
+            // dzień epoki 0 = czwartek; przesunięcie tak, by 0 = poniedziałek
+            val idx = Math.floorMod(day + 3, 7L).toInt()
+            counts[idx]++
+        }
+        return counts.toList()
+    }
+    fun bestSession(sessions: List<SessionResult>, mode: String): SessionResult? {
+        val rows = sessions.filter { it.mode == mode && it.score > 0 }
+        if (rows.isEmpty()) return null
+        return if (Modes.byId(mode).lowerBetter) rows.minByOrNull { it.score }
+               else rows.maxByOrNull { it.score }
+    }
+    fun worstSession(sessions: List<SessionResult>, mode: String): SessionResult? {
+        val rows = sessions.filter { it.mode == mode && it.score > 0 }
+        if (rows.isEmpty()) return null
+        return if (Modes.byId(mode).lowerBetter) rows.maxByOrNull { it.score }
+               else rows.minByOrNull { it.score }
+    }
 }
 
 object Fmt {

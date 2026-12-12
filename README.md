@@ -6,7 +6,8 @@
 celności, koordynacji wzrokowo-ruchowej, koncentracji, rozpoznawania bodźców,
 uwagi przestrzennej i śledzenia poruszających się obiektów. Ciemny, neonowy
 interfejs premium, statystyki osobno dla każdego trybu, poziomy XP, odznaki,
-serie dni i personalizowany plan treningowy. Działa w pełni offline, bez konta.
+serie dni, własne customowe treningi i treningi Premium. Trening działa offline,
+bez konta; internet jest używany tylko do reklam Premium.
 
 ## 📥 Jak pobrać aplikację
 
@@ -52,10 +53,17 @@ wskaźnik — każdy ma własne statystyki i rekordy.
 
 ## Funkcje
 
-- **Ekran główny**: poziom i XP, ostatni i najlepszy wynik, dzisiejszy czas treningu,
-  dzienny cel, lista trybów.
-- **Mój trening**: 15-minutowy plan — startowy albo dobrany do najsłabszych trybów
-  na podstawie Twoich realnych wyników z ostatnich 30 dni.
+- **Start**: poziom i XP, ostatni i najlepszy wynik, dzisiejszy czas treningu,
+  dzienny cel i szybki start ostatniego trybu. Pływający pasek nawigacji:
+  Start / Trening / Testy / Postępy / Profil.
+- **Trening (customowy)**: twórz własne plany ćwiczeń — wybierasz tryby, poziomy
+  trudności, liczbę prób i kolejność; zapisujesz wiele planów, edytujesz je
+  i uruchamiasz z podsumowaniem całego treningu. Bez gotowych planów.
+- **👑 Premium**: 6 treningów Pro (Reaction/Aim/Flick/Tracking/Stroop/Peripheral Pro)
+  i dodatkowe statystyki (spójność, trend 7 vs 30 dni, rozkład celności,
+  skuteczność wg trudności, najdłuższa seria, aktywność wg dni tygodnia)
+  odblokowywane na 12 godzin po obejrzeniu reklamy z nagrodą (Start.io).
+  Wszystko, co było darmowe, zostaje darmowe.
 - **Postępy**: historia sesji, wykresy czasu reakcji i celności, zakres 7/30 dni,
   porównanie tygodni, rekordy osobiste per tryb.
 - **Motywacja**: punkty XP (nagradzają też celność, nie samą szybkość), poziomy,
@@ -65,7 +73,9 @@ wskaźnik — każdy ma własne statystyki i rekordy.
 - **Kalibracja urządzenia**: pomiar reakcji, opóźnienia obsługi dotyku i odświeżania
   ekranu — pomaga interpretować wyniki, bez deklaracji laboratoryjnej dokładności.
 - **Tryb bez limitu** obok testowego z ustaloną liczbą prób.
-- Dane zapisują się lokalnie (SQLite). Bez konta, bez internetu, bez reklam.
+- Dane zapisują się lokalnie (SQLite), bez konta. Internet jest używany wyłącznie
+  do reklam Premium (Start.io, tylko rewarded po tapnięciu; zgoda prywatności
+  zbierana w aplikacji, odmowa = reklamy niespersonalizowane).
 
 ## Uczciwe zastrzeżenia
 
@@ -79,9 +89,9 @@ wskaźnik — każdy ma własne statystyki i rekordy.
 
 ## Budowanie ze źródeł
 
-Projekt buduje się w Android Studio (Kotlin, zero zewnętrznych zależności —
-natywne widoki + Canvas + SQLite zamiast Compose/Room, dla maksymalnej płynności
-i braku zależności):
+Projekt buduje się w Android Studio (Kotlin, natywne widoki + Canvas + SQLite
+zamiast Compose/Room; jedyna zależność zewnętrzna to Start.io SDK 5.5.2
+do reklam Premium, App ID w `AdsConfig.STARTIO_APP_ID`):
 
 ```bash
 ./gradlew assembleDebug

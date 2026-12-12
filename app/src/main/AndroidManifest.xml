@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pl.antoni.reflexx">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="pl.antoni.reflexx">
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Internet wyłącznie do reklam Premium (Start.io rewarded).
+         Trening, wyniki i plany działają w pełni offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
     <application
         android:label="ReflexX"
         android:icon="@mipmap/ic_launcher"
@@ -8,6 +15,24 @@
         android:theme="@style/Theme.ReflexX"
         android:allowBackup="true"
         android:supportsRtl="true">
+        <!-- Start.io: tylko reklamy z nagrodą po tapnięciu użytkownika.
+             Splash i return ads wyłączone; auto-init provider usunięty —
+             SDK inicjalizowane w kodzie dopiero po zgodzie prywatności,
+             App ID wyłącznie w AdsConfig.STARTIO_APP_ID. -->
+        <meta-data
+            android:name="com.startapp.sdk.RETURN_ADS_ENABLED"
+            android:value="false" />
+        <meta-data
+            android:name="com.startapp.sdk.SPLASH_ENABLED"
+            android:value="false" />
+        <meta-data
+            android:name="com.startapp.sdk.MIXED_AUDIENCE"
+            android:value="false" />
+        <provider
+            android:name="com.startapp.sdk.adsbase.StartAppInitProvider"
+            android:authorities="${applicationId}.startappinitprovider"
+            android:exported="false"
+            tools:node="remove" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

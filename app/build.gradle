@@ -11,8 +11,8 @@ android {
         applicationId 'pl.antoni.reflexx'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 
     buildTypes {
@@ -30,6 +30,9 @@ android {
 }
 
 dependencies {
-    // Zero zewnętrznych bibliotek UI/bazy: natywne widoki + Canvas + SQLite.
+    // Natywne widoki + Canvas + SQLite (bez bibliotek UI/bazy).
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
+    // Start.io: wyłącznie reklamy z nagrodą (Premium na 12 h).
+    // App ID w AdsConfig.STARTIO_APP_ID.
+    implementation 'com.startapp:inapp-sdk:5.5.2'
 }

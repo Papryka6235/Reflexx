@@ -3,7 +3,6 @@
 <rect width="1280" height="420" fill="#0B0B12"/>
 <circle cx="1050" cy="90" r="190" fill="#8B5CF6" opacity="0.16"/><circle cx="180" cy="360" r="150" fill="#22D3EE" opacity="0.12"/>
 <path d="M300 60 L215 225 L268 225 L238 360 L370 180 L305 180 Z" fill="url(#g)"/>
-<circle cx="392" cy="300" r="17" fill="#22C55E"/>
 <text x="450" y="205" font-family="Arial,sans-serif" font-size="104" font-weight="bold" fill="#FFFFFF">Reflex<tspan fill="#22D3EE">X</tspan></text>
 <text x="455" y="262" font-family="Arial,sans-serif" font-size="34" fill="#B8B8CC">Profesjonalny trener refleksu na Androida</text>
 <text x="455" y="312" font-family="Arial,sans-serif" font-size="26" fill="#8B5CF6">9 trybów treningu · statystyki · postępy · offline</text>
