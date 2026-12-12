@@ -228,7 +228,7 @@ class MainActivity : Activity() {
     private fun scrollPage(build: LinearLayout.() -> Unit): ScrollView {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(166)) // miejsce na pływający pasek
+            setPadding(dp(18), dp(18), dp(18), dp(148)) // miejsce na kompaktowy pływający pasek
         }
         col.build()
         return ScrollView(this).apply {
@@ -251,25 +251,25 @@ class MainActivity : Activity() {
     private fun buildNav(): LinearLayout {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(0xF2181828.toInt(), 26, 0xFF3A3A5C.toInt())
+            background = rounded(0xF2181828.toInt(), 22, 0xFF3A3A5C.toInt())
             elevation = dp(14).toFloat()
-            setPadding(dp(6), dp(10), dp(6), dp(10))
+            setPadding(dp(6), dp(5), dp(6), dp(5))
         }
-        val items = listOf("🏠" to "Start", "⚡" to "Trening", "◎" to "Testy",
+        val items = listOf("🏠" to "Start", "⚡" to "Trening", "🎯" to "Testy",
             "📈" to "Postępy", "👤" to "Profil")
         items.forEachIndexed { i, (icon, label) ->
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(2), dp(9), dp(2), dp(9))
+                setPadding(dp(2), dp(5), dp(2), dp(5))
                 background = rounded(Color.TRANSPARENT, 14)
                 isClickable = true; isFocusable = true
                 contentDescription = label
-                addView(tv(icon, 27f, MUTED).apply {
+                addView(tv(icon, 26f, MUTED).apply {
                     gravity = Gravity.CENTER; includeFontPadding = false
                 }, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(tv(label, 12.5f, MUTED).apply {
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(30)))
+                addView(tv(label, 11.5f, MUTED).apply {
                     gravity = Gravity.CENTER; includeFontPadding = false
                     setSingleLine(true)
                 }, LinearLayout.LayoutParams(
@@ -1146,7 +1146,11 @@ class MainActivity : Activity() {
         inGame = true
         val mode = Modes.byId(config.mode)
         val root = FrameLayout(this).apply { setBackgroundColor(BG) }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // Bezpieczny odstęp od paska statusu — HUD wyraźnie widoczny i wygodny do tapnięcia.
+            setPadding(0, dp(32), 0, 0)
+        }
         // pasek HUD
         val hud = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
